@@ -1,0 +1,8 @@
+{
+  "name": "TokenLedger",
+  "description": "Deterministic LLM Cost Optimizer for estimating token spend and comparing model tiers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
