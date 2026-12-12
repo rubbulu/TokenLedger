@@ -23,9 +23,9 @@ All prices below are in **USD per 1M tokens** and represent published list price
 - gemini-4-neon (mid): input $3.00 / output $15.00 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked 2026-12-12
 - gemini-4-hydrogen: input $1.50 / output $7.50 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked 2026-12-12
 - gemini-3.5-flash-lite (smallest): input $0.30 / output $2.50 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked 2026-12-12
-- Prompt caching: gemini-4-carbon read $0.20 (implicit only, write UNVERIFIED / $0 prior to 2027-01-12); gemini-4-neon read $0.15 (implicit only); gemini-4-hydrogen read $0.075 (implicit only); gemini-3.5-flash-lite read $0.03 plus $1.00 per 1M tokens per hour storage — https://ai.google.dev/gemini-api/docs/pricing — checked 2026-12-12
+- Prompt caching: gemini-4-carbon read $0.20 (implicit only); gemini-4-neon read $0.15 (implicit only); gemini-4-hydrogen read $0.075 (implicit only); gemini-3.5-flash-lite read $0.03 plus $1.00 per 1M tokens per hour storage — https://ai.google.dev/gemini-api/docs/pricing — checked 2026-12-12
 - Batch: gemini-4-carbon input $2.00 / output $10.00 (batch cache $0.10) per 1M tokens; gemini-4-neon input $1.50 / output $7.50 (batch cache $0.075) per 1M tokens; gemini-4-hydrogen input $0.75 / output $3.75 (batch cache $0.0375) per 1M tokens; gemini-3.5-flash-lite input $0.15 / output $1.25 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked 2026-12-12
-- Note: Gemini 4 caching is implicit only. From 2027-01-12, cache writes on all Gemini 4 models cost 1.25x the base input rate.
+- Note: Gemini 4 caching is implicit only. From 2027-01-12, cache writes on all Gemini 4 models cost 1.25x the base input rate (per the Google pricing page).
 
 ## Mistral
 - Mistral Large 4 (flagship): input $0.70 / output $2.10 per 1M tokens — https://docs.mistral.ai/inference/pricing — checked 2026-12-12
