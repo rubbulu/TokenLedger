@@ -10,14 +10,20 @@ export type LeverTaskType =
 
 export type QualityRequirement = 'frontier' | 'good_enough' | 'cheapest';
 
-export type CapabilityTier = 'frontier' | 'strong' | 'small';
+export type CapabilityTier = 'frontier' | 'strong' | 'light' | 'basic';
 
 export type LeverName = 'downgrade' | 'routing' | 'caching' | 'batch' | 'meterline';
 
 export interface TierPlacement {
   tier: CapabilityTier;
+  score: number | null;
   sourceUrl: string;
+  checkedOn: string;
+  benchmarkName: string;
+  setting: string | null;
   sourced: boolean;
+  judgment: boolean;
+  note?: string;
 }
 
 export interface WorkloadLineInput {

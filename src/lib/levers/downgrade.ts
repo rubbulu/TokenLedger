@@ -1,19 +1,12 @@
 import { ModelPricingEntry, PRICING_CATALOG } from '../../data/pricing';
-import { getModelTierPlacement } from '../../data/tiers';
 import { calculateLineModelCost, requireCatalogModel } from './helpers';
+import { getAllowedTiers, tierFor } from './tiers';
 import type {
   CapabilityTier,
   DowngradeLeverResult,
   DowngradeOption,
-  QualityRequirement,
   WorkloadLineInput,
 } from './types';
-
-const ALLOWED_TIERS_BY_REQUIREMENT: Record<QualityRequirement, readonly CapabilityTier[]> = {
-  frontier: ['frontier'],
-  good_enough: ['frontier', 'strong'],
-  cheapest: ['frontier', 'strong', 'small'],
-};
 
 function buildTradeOffSentence(
   currentModel: ModelPricingEntry,
@@ -37,14 +30,10 @@ function buildTradeOffSentence(
 
 export function evaluateDowngradeLever(line: WorkloadLineInput): DowngradeLeverResult {
   const currentModel = requireCatalogModel(line.currentModelId);
-  const currentPlacement = getModelTierPlacement(line.taskType, currentModel.id);
-
-  if (!currentPlacement) {
-    throw new Error(`Missing tier placement for model ${currentModel.id} on task ${line.taskType}`);
-  }
+  const currentPlacement = tierFor(currentModel.id, line.taskType);
 
   const currentCostUsd = calculateLineModelCost(line, currentModel).monthlyTotalCostUsd;
-  const allowedTiers = ALLOWED_TIERS_BY_REQUIREMENT[line.qualityRequirement];
+  const allowedTiers = getAllowedTiers(line.qualityRequirement, line.taskType);
 
   const cheaperOptions: DowngradeOption[] = [];
 
@@ -53,8 +42,8 @@ export function evaluateDowngradeLever(line: WorkloadLineInput): DowngradeLeverR
       continue;
     }
 
-    const placement = getModelTierPlacement(line.taskType, candidate.id);
-    if (!placement || !allowedTiers.includes(placement.tier)) {
+    const placement = tierFor(candidate.id, line.taskType);
+    if (!allowedTiers.includes(placement.tier)) {
       continue;
     }
 

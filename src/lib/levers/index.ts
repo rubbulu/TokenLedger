@@ -10,6 +10,13 @@ import type {
 } from './types';
 
 export { evaluateDowngradeLever } from './downgrade';
+export {
+  BENCHMARK_TIER_THRESHOLDS,
+  CLASSIFICATION_ALLOWS_BASIC,
+  getAllowedTiers,
+  scoreToTier,
+  tierFor,
+} from './tiers';
 export { ROUTING_SPLIT, evaluateRoutingLever } from './routing';
 export { CACHE_WRITES_PER_PREFIX_PER_MONTH, evaluateCachingLever } from './caching';
 export { evaluateBatchLever } from './batch';

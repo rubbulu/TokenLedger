@@ -61,19 +61,22 @@ describe('downgrade lever invariants across full PRICING_CATALOG', () => {
 
 describe('lever engine end-to-end and edge cases', () => {
   it('1. computes exact per-lever deltas on known lines with explicit arithmetic', () => {
-    // Part A: Downgrade + Meterline on gpt-6.2-astra (frontier quality, classification)
+    // Part A: Downgrade + Caching + Batch + Meterline on gpt-6.2-astra (frontier quality, classification)
     // - Current model: gpt-6.2-astra ($8.00/1M in, $40.00/1M out)
     // - Volume: 1,000,000 req/mo * 2,000 in = 2,000M in; * 500 out = 500M out
     // - Current monthly cost = (2000 * $8.00) + (500 * $40.00) = $16,000 + $20,000 = $36,000.00
-    // - Cheapest frontier model: openai/gpt-oss-120b ($0.15/1M in, $0.60/1M out)
-    //   Cost after downgrade = (2000 * $0.15) + (500 * $0.60) = $300 + $300 = $600.00
-    //   Downgrade delta = $36,000.00 - $600.00 = $35,400.00
+    // - Cheapest frontier model (score >= 59): gemini-4-neon (score 62, $3.00/1M in, $15.00/1M out)
+    //   Cost after downgrade = (2000 * $3.00) + (500 * $15.00) = $6,000 + $7,500 = $13,500.00
+    //   Downgrade delta = $36,000.00 - $13,500.00 = $22,500.00
     // - Routing skipped because downgrade moved the line: delta = $0.00
-    // - Caching skipped on Groq (UNVERIFIED discount stacking): delta = $0.00
-    // - Batch on remaining $600.00 (batchableShare = 0.5 -> 50% of traffic gets 50% off):
-    //   Batch delta = $600.00 * 0.5 * 0.5 = $150.00 -> remaining = $450.00
-    // - Meterline 20% off remaining $450.00:
-    //   Meterline delta = $450.00 * 0.2 = $90.00 -> final = $360.00
+    // - Caching on gemini-4-neon (implicit caching, no write fee, cacheRead $0.15):
+    //   1,000M cached input * ($3.00 - $0.15) = $2,850.00 -> remaining = $10,650.00
+    // - Batch on gemini-4-neon (batchableShare = 0.5 -> 500k req, stacked via batchCacheRead $0.075):
+    //   uncached in 500M * ($3.00 - $1.50) = $750.00
+    //   cached in 500M * ($0.15 - $0.075) = $37.50
+    //   out 250M * ($15.00 - $7.50) = $1,875.00 -> Batch delta = $2,662.50 -> remaining = $7,987.50
+    // - Meterline 20% off remaining $7,987.50:
+    //   Meterline delta = $7,987.50 * 0.2 = $1,597.50 -> final = $6,390.00
     const downgradeLine: WorkloadLineInput = {
       currentModelId: 'gpt-6.2-astra',
       requestsPerMonth: 1_000_000,
@@ -87,12 +90,13 @@ describe('lever engine end-to-end and edge cases', () => {
 
     const engineResult = optimizeWorkloadLine(downgradeLine);
     expect(engineResult.currentMonthlyCostUsd).toBeCloseTo(36_000, 6);
-    expect(engineResult.downgrade.savingUsd).toBeCloseTo(35_400, 6);
+    expect(engineResult.downgrade.selectedModelId).toBe('gemini-4-neon');
+    expect(engineResult.downgrade.savingUsd).toBeCloseTo(22_500, 6);
     expect(engineResult.routing.savingUsd).toBe(0);
-    expect(engineResult.caching.savingUsd).toBe(0);
-    expect(engineResult.batch.savingUsd).toBeCloseTo(150, 6);
-    expect(engineResult.meterline.savingUsd).toBeCloseTo(90, 6);
-    expect(engineResult.optimisedMonthlyCostUsd).toBeCloseTo(360, 6);
+    expect(engineResult.caching.savingUsd).toBeCloseTo(2_850, 6);
+    expect(engineResult.batch.savingUsd).toBeCloseTo(2_662.5, 6);
+    expect(engineResult.meterline.savingUsd).toBeCloseTo(1_597.5, 6);
+    expect(engineResult.optimisedMonthlyCostUsd).toBeCloseTo(6_390, 6);
 
     // Part B: Routing + Caching + Batch + Meterline on gpt-6.2-sol (without downgrade)
     // - Baseline gpt-6.2-sol ($2.00/1M in, $10.00/1M out):
@@ -206,10 +210,10 @@ describe('lever engine end-to-end and edge cases', () => {
   });
 
   it('3. DOUBLE-COUNTING TEST: a downgraded line gets no caching credit on the old model', () => {
-    // gpt-6.2-astra has cacheRead = $0.40 ($7.60/1M caching discount).
-    // Under "cheapest", downgrade moves this line to ministral-3-3b ($0.10/$0.10),
-    // which has NO cacheRead price (null).
-    // Caching MUST run on ministral-3-3b (yielding $0), NOT on the old gpt-6.2-astra rates.
+    // gpt-6.2-astra has cacheRead = $0.40 ($7.60/1M caching discount -> $13,667.04 if computed on old model).
+    // Under "cheapest" for chat, basic models are disallowed and downgrade moves this line to
+    // claude-haiku-5.5 (light tier, $0.10/$0.50, cacheRead $0.01, cacheWrite $0.125).
+    // Caching MUST run on claude-haiku-5.5 ($161.838), NOT on the old gpt-6.2-astra rates.
     const result = optimizeWorkloadLine({
       currentModelId: 'gpt-6.2-astra',
       requestsPerMonth: 1_000_000,
@@ -222,12 +226,13 @@ describe('lever engine end-to-end and edge cases', () => {
     });
 
     expect(result.downgrade.applied).toBe(true);
-    expect(result.downgrade.selectedModelId).toBe('ministral-3-3b');
+    expect(result.downgrade.selectedModelId).toBe('claude-haiku-5.5');
     expect(result.routing.applied).toBe(false);
     expect(result.routing.savingUsd).toBe(0);
-    expect(result.caching.applied).toBe(false);
-    expect(result.caching.savingUsd).toBe(0);
-    expect(result.caching.cachedModelIds).toEqual([]);
+    expect(result.caching.applied).toBe(true);
+    expect(result.caching.cachedModelIds).toEqual(['claude-haiku-5.5']);
+    expect(result.caching.savingUsd).toBeCloseTo(161.838, 6);
+    expect(result.caching.savingUsd).toBeLessThan(result.downgrade.costAfterUsd);
   });
 
   it('4. ensures total savings never exceed current monthly cost across extreme inputs', () => {
