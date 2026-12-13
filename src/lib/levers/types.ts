@@ -81,6 +81,7 @@ export interface CachingLeverResult {
   costAfterUsd: number;
   cacheWriteCostUsd: number;
   cacheReadSavingUsd: number;
+  cachedModelIds: string[];
   reason: string;
 }
 
