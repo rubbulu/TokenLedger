@@ -10,7 +10,7 @@ import { WorkloadInputSchema } from '../schema';
 
 describe('PRICING_CATALOG integrity', () => {
   it('ensures every model has a non-empty sourceUrl and checkedOn date', () => {
-    expect(PRICING_CATALOG.length).toBe(18);
+    expect(PRICING_CATALOG.length).toBe(19);
 
     for (const model of PRICING_CATALOG) {
       expect(model.sourceUrl, `${model.id} is missing sourceUrl`).toBeTypeOf('string');
@@ -19,8 +19,11 @@ describe('PRICING_CATALOG integrity', () => {
 
       expect(model.checkedOn, `${model.id} is missing checkedOn`).toBeTypeOf('string');
       expect(model.checkedOn.trim().length, `${model.id} has empty checkedOn`).toBeGreaterThan(0);
-      expect(model.checkedOn).toBe(PRICING_CHECKED_ON);
+      expect(model.checkedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
+
+    expect(getCatalogModelById('gpt-6.3-astra')?.checkedOn).toBe('2026-12-13');
+    expect(getCatalogModelById('gpt-6.2-astra')?.checkedOn).toBe(PRICING_CHECKED_ON);
   });
 
   it('keeps src/lib/pricing.ts MODEL_CATALOG identical to src/data/pricing.ts PRICING_CATALOG', () => {
@@ -134,6 +137,56 @@ describe('calculateModelCost', () => {
     expect(longBreakdown.effectiveRates.usesLongContextTier).toBe(true);
     expect(longBreakdown.effectiveRates.input).toBe(0.50);
     expect(longBreakdown.effectiveRates.output).toBe(2.50);
+  });
+
+  it('switches gpt-6.3-astra to long-context rates for the whole request when avgInputTokens > 272,000', () => {
+    const astra63 = getModelById('gpt-6.3-astra');
+    expect(astra63).toBeDefined();
+    expect(astra63?.batchInput).toBeNull();
+    expect(astra63?.batchOutput).toBeNull();
+
+    // At 272,000 input tokens: standard rates ($8 input, $40 output, $0.40 cache read, $10 cache write)
+    const standardBreakdown = calculateModelCost(
+      {
+        workloadName: 'Standard Astra 6.3',
+        taskType: TaskType.Reasoning,
+        currentModelId: 'gpt-6.3-astra',
+        requestsPerDay: 10,
+        avgInputTokens: 272_000,
+        avgOutputTokens: 1_000,
+        daysPerMonth: 1,
+      },
+      astra63!,
+    );
+    expect(standardBreakdown.effectiveRates.usesLongContextTier).toBe(false);
+    expect(standardBreakdown.effectiveRates.input).toBe(8);
+    expect(standardBreakdown.effectiveRates.output).toBe(40);
+    expect(standardBreakdown.effectiveRates.cacheRead).toBe(0.40);
+    expect(standardBreakdown.effectiveRates.cacheWrite).toBe(10);
+    // 10 * 272,000 / 1M * $8 + 10 * 1,000 / 1M * $40 = 2.72 * $8 + 0.01 * $40 = $21.76 + $0.40 = $22.16
+    expect(standardBreakdown.monthlyTotalCostUsd).toBeCloseTo(22.16, 6);
+
+    // Above 272,000 input tokens (272,001): long-context rates ($16 input, $60 output, $0.80 cache read, $20 cache write)
+    const longBreakdown = calculateModelCost(
+      {
+        workloadName: 'Long-Context Astra 6.3',
+        taskType: TaskType.Reasoning,
+        currentModelId: 'gpt-6.3-astra',
+        requestsPerDay: 10,
+        avgInputTokens: 272_001,
+        avgOutputTokens: 1_000,
+        daysPerMonth: 1,
+      },
+      astra63!,
+    );
+    expect(longBreakdown.effectiveRates.usesLongContextTier).toBe(true);
+    expect(longBreakdown.effectiveRates.input).toBe(16);
+    expect(longBreakdown.effectiveRates.output).toBe(60);
+    expect(longBreakdown.effectiveRates.cacheRead).toBe(0.80);
+    expect(longBreakdown.effectiveRates.cacheWrite).toBe(20);
+    // Whole request billed at long-context rates:
+    // 10 * 272,001 / 1M * $16 + 10 * 1,000 / 1M * $60 = 2.72001 * $16 + 0.01 * $60 = $43.52016 + $0.60 = $44.12016
+    expect(longBreakdown.monthlyTotalCostUsd).toBeCloseTo(44.12016, 6);
   });
 });
 

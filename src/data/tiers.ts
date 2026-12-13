@@ -17,6 +17,7 @@ const TASK_TYPES: readonly LeverTaskType[] = [
 
 const TEMPORARY_PROVIDER_TIER_MAP: Record<string, CapabilityTier> = {
   // OpenAI
+  'gpt-6.3-astra': 'frontier',
   'gpt-6.2-astra': 'frontier',
   'gpt-6.2-sol': 'strong',
   'gpt-6-luna': 'small',

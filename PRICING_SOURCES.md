@@ -3,11 +3,14 @@
 All prices below are in **USD per 1M tokens** and represent published list prices checked on **2026-12-12**.
 
 ## OpenAI
+- gpt-6.3-astra (flagship, prompts up to 272,000 input tokens): input $8 / output $40 per 1M tokens — https://developers.openai.com/api/docs/models/gpt-6.3-astra — checked 2026-12-13
+- gpt-6.3-astra (flagship, prompts over 272,000 input tokens, applies to whole request): input $16 / output $60 per 1M tokens — https://developers.openai.com/api/docs/models/gpt-6.3-astra — checked 2026-12-13
 - gpt-6.2-astra (flagship): input $8.00 / output $40.00 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
 - gpt-6.2-sol (mid): input $2.00 / output $10.00 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
 - gpt-6-luna (smallest): input $0.10 / output $0.50 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
-- Prompt caching: gpt-6.2-astra write $10.00 (30 min) or $20.00 (12 h) / read $0.40 per 1M tokens; gpt-6.2-sol write $2.50 (30 min) or $5.00 (12 h) / read $0.10 per 1M tokens; gpt-6-luna write $0.125 (30 min) / read $0.01 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
-- Batch: gpt-6.2-astra input $4.00 / output $20.00 (cached input $0.20) per 1M tokens; gpt-6.2-sol input $1.00 / output $5.00 (cached input $0.05) per 1M tokens; gpt-6-luna input $0.05 / output $0.25 (cached input $0.005) per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
+- Prompt caching: gpt-6.3-astra (<=272k input) write $10 (30 min) or $20 (12 h) / read $0.40 per 1M tokens, and (>272k input, whole request) write $20 (30 min) or $40 (12 h) / read $0.80 per 1M tokens — https://developers.openai.com/api/docs/models/gpt-6.3-astra — checked 2026-12-13; gpt-6.2-astra write $10.00 (30 min) or $20.00 (12 h) / read $0.40 per 1M tokens; gpt-6.2-sol write $2.50 (30 min) or $5.00 (12 h) / read $0.10 per 1M tokens; gpt-6-luna write $0.125 (30 min) / read $0.01 per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
+- Batch: gpt-6.3-astra UNVERIFIED — https://developers.openai.com/api/docs/models/gpt-6.3-astra — checked 2026-12-13; gpt-6.2-astra input $4.00 / output $20.00 (cached input $0.20) per 1M tokens; gpt-6.2-sol input $1.00 / output $5.00 (cached input $0.05) per 1M tokens; gpt-6-luna input $0.05 / output $0.25 (cached input $0.005) per 1M tokens — https://developers.openai.com/api/docs/pricing — checked 2026-12-12
+- Note: gpt-6.3-astra replaced gpt-6.2-astra as OpenAI's default Astra model (gpt-6.2-astra remains in the catalog).
 
 ## Anthropic
 - Claude Fable 5.2: input $8 / output $40 per 1M tokens — https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-12
@@ -55,6 +58,7 @@ All prices below are in **USD per 1M tokens** and represent published list price
 - Gemini 4 caching is implicit only; starting 2027-01-12, cache writes on all Gemini 4 models cost 1.25x the base input rate.
 
 ## UNVERIFIED / needs manual check
+- OpenAI gpt-6.3-astra batch pricing: UNVERIFIED (batch prices set to null in catalog).
 - Anthropic Claude Sonnet 5.5 cache read price conflict: the Sonnet 5.5 model page shows $0.20 per 1M tokens, while the main pricing table shows $0.10 per 1M tokens. Using $0.10 per 1M tokens pending manual verification.
 - Mistral batch pricing: the pricing page contains a Batch tab whose figures were not captured; batch prices are marked UNVERIFIED and must not be assumed to be 50% off.
 - Mistral Large 4 list price ($0.70 input / $2.10 output): may have been a promotional price; confirm on https://docs.mistral.ai/inference/pricing.
