@@ -50,6 +50,7 @@ export interface DowngradeLeverResult {
   costBeforeUsd: number;
   costAfterUsd: number;
   selectedModelId: string;
+  recommendation: string;
   options: DowngradeOption[];
   reason: string;
 }
