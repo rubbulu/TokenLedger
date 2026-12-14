@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { formatCurrency } from '../format';
+import {
+  buildLeverContributionData,
+  buildResultsScreenReaderSummary,
+} from '../lever-chart';
 import type { ValidatedMultiLineWorkload } from '../schema';
 import { calculateWorkloadSavings } from '../workload-savings';
 
@@ -83,5 +88,48 @@ describe('calculateWorkloadSavings purity and determinism', () => {
       report.totals.totalMonthlySavingUsd,
       8,
     );
+  });
+
+  it('builds 5 ordered lever contributions and a screen-reader plain-text summary with consistent currency', () => {
+    const report = calculateWorkloadSavings(sampleInput);
+    const data = buildLeverContributionData(report.totals);
+
+    expect(data.map((d) => d.label)).toEqual([
+      'Downgrade',
+      'Routing',
+      'Caching',
+      'Batch',
+      'Meterline 20%',
+    ]);
+
+    const totalShare = data.reduce((sum, item) => sum + item.sharePct, 0);
+    expect(totalShare).toBeCloseTo(100, 6);
+
+    const summary = buildResultsScreenReaderSummary(report.totals);
+    expect(summary).toContain(formatCurrency(report.totals.currentMonthlyCostUsd));
+    expect(summary).toContain(formatCurrency(report.totals.optimisedMonthlyCostUsd));
+    expect(summary).toContain(formatCurrency(report.totals.totalAnnualSavingUsd));
+    expect(summary).toContain('Downgrade:');
+    expect(summary).toContain('Routing:');
+    expect(summary).toContain('Caching:');
+    expect(summary).toContain('Batch:');
+    expect(summary).toContain('Meterline 20%:');
+
+    const zeroData = buildLeverContributionData({
+      lineCount: 1,
+      currentMonthlyCostUsd: 100,
+      optimisedMonthlyCostUsd: 100,
+      totalMonthlySavingUsd: 0,
+      totalAnnualSavingUsd: 0,
+      downgradeSavingUsd: 0,
+      routingSavingUsd: 0,
+      cachingSavingUsd: 0,
+      batchSavingUsd: 0,
+      meterlineSavingUsd: 0,
+      alreadyEfficientLineCount: 1,
+    });
+    expect(zeroData.every((item) => item.sharePct === 0)).toBe(true);
+    expect(formatCurrency(1234.5)).toBe('$1,234.50');
+    expect(formatCurrency(0)).toBe('$0.00');
   });
 });

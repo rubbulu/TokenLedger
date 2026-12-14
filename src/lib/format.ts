@@ -1,3 +1,28 @@
+export function formatCurrency(amount: number): string {
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safeAmount);
+}
+
+export function formatCompactCurrency(amount: number): string {
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  if (Math.abs(safeAmount) >= 1_000_000) {
+    return `$${(safeAmount / 1_000_000).toFixed(1)}M`;
+  }
+  if (Math.abs(safeAmount) >= 1_000) {
+    const k = safeAmount / 1_000;
+    return Number.isInteger(k) ? `$${k.toFixed(0)}k` : `$${k.toFixed(1)}k`;
+  }
+  if (safeAmount === 0) {
+    return '$0';
+  }
+  return formatCurrency(safeAmount);
+}
+
 export function formatUsd(amount: number): string {
   if (amount >= 1000) {
     return new Intl.NumberFormat('en-US', {
