@@ -107,6 +107,10 @@ export const SavingsOverview: React.FC<SavingsOverviewProps> = ({
         </div>
       </div>
 
+      <p className="text-xs text-slate-600 leading-relaxed">
+        Estimates use list prices as of 2026-12-13 and the token counts you entered; reasoning models may bill more output tokens.
+      </p>
+
       <div className="pt-6 border-t border-slate-200">
         <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 mb-4">
           <div>

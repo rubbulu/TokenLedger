@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SavingsCallouts } from './components/SavingsCallouts';
 import { SavingsOverview } from './components/SavingsOverview';
 import { WorkloadForm } from './components/WorkloadForm';
-import { formatCurrency, formatPer1MRate } from './lib/format';
+import { WorkloadLineResults } from './components/WorkloadLineResults';
+import { formatPer1MRate } from './lib/format';
 import {
   MODEL_CATALOG,
   PRICING_SNAPSHOT_DATE,
@@ -242,52 +244,9 @@ export default function App() {
                 onRecalculate={handleCalculateSavings}
               />
 
-              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
-                <h3 className="text-base font-semibold text-slate-900 mb-3">
-                  Line-by-Line Totals
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
-                        <th scope="col" className="py-2 pr-4">Line</th>
-                        <th scope="col" className="py-2 px-3 text-right whitespace-nowrap">Current / mo</th>
-                        <th scope="col" className="py-2 px-3 text-right whitespace-nowrap">Optimised / mo</th>
-                        <th scope="col" className="py-2 px-3 text-right whitespace-nowrap">Monthly Saving</th>
-                        <th scope="col" className="py-2 px-3 text-right whitespace-nowrap">Annual Saving</th>
-                        <th scope="col" className="py-2 pl-3 text-right whitespace-nowrap">Already Efficient</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {savingsReport.lineResults.map(({ lineId, lineName, result }) => (
-                        <tr key={lineId}>
-                          <td className="py-2.5 pr-4 font-medium text-slate-900">
-                            {lineName}
-                            <div className="text-xs font-normal text-slate-600 font-mono-tabular">
-                              {result.input.currentModelId} · {result.downgrade.recommendation}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-800 whitespace-nowrap">
-                            {formatCurrency(result.currentMonthlyCostUsd)}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-800 whitespace-nowrap">
-                            {formatCurrency(result.optimisedMonthlyCostUsd)}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-emerald-700 whitespace-nowrap">
-                            {formatCurrency(result.totalMonthlySavingUsd)}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono-tabular text-emerald-700 whitespace-nowrap">
-                            {formatCurrency(result.totalAnnualSavingUsd)}
-                          </td>
-                          <td className="py-2.5 pl-3 text-right font-mono-tabular text-slate-700 whitespace-nowrap">
-                            {result.alreadyEfficient ? 'Yes' : 'No'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <SavingsCallouts report={savingsReport} />
+
+              <WorkloadLineResults lineResults={savingsReport.lineResults} />
             </div>
           ) : (
             <div
