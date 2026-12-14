@@ -51,3 +51,23 @@
 - Build the results page: headline numbers, per-line breakdown, top three options, lever chart, and the honest messages for high and low savings.
 - Show the "not benchmarked" flag on recommendations that rely on a judgment-call tier.
 - Follow up with the 8 people who have not replied, send messages to new people, and hold at least one more real conversation.
+
+## Day 4 — 2026-12-14
+**Hours worked:** 2
+**Shipped today:**
+- Replaced the single-workload form with a multi-line form (up to 10 lines) with every field the brief requires: quality requirement, repeated-prefix share and batchable share. The form state is saved in localStorage and survives a reload.
+- Connected the form to the lever engine. The results are a pure function of the form input, with a test that the same input always gives the same output.
+- Built the results page: three headline numbers, a lazy-loaded lever contribution chart, a per-line breakdown with reasons built from engine data, and a top-three options comparison with source links.
+- Added the Meterline panel for savings over $1,000 and the "You're already running efficiently" state with a price-drop signup form (UI only for now), plus a list-price and reasoning-token note under the headline numbers.
+- Tests now total 40, and lint and the production build pass.
+- Hand-checked the support-bot example on the deployed page against the demo script.
+**Learned:**
+- AI Studio added recharts to package.json without updating package-lock.json, so CI failed on npm ci. I fixed it by running npm install and committing both files. I now check that the lockfile is in every commit that adds a package.
+- The brief's lever order differs from mine (I apply routing before caching). I need to explain this choice in ARCHITECTURE.md.
+**Stuck on:**
+- The Step 6 design polish prompt produced no visible change, so I skipped it for now and will retry after the required features are done.
+- Customer conversations: - Customer conversations: no new replies today. I have messaged about 9 people on LinkedIn in total and have had 1 real conversation so far (the founder's-office contact from Day 3). I am following up and widening outreach tomorrow.
+**Tomorrow:**
+- Supabase database, lead form, email, rate limits and the daily spend cap.
+- AI plain-English intake with schema validation, a manual fallback, and at least 2 tests on validating its output.
+- Draft GTM.md, UNIT_ECONOMICS.md, METRICS.md and LANDING_COPY.md in small pieces.
