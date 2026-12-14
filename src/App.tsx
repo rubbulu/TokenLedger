@@ -1,172 +1,125 @@
-import { useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
-import { ComparisonTable } from './components/ComparisonTable';
-import { FieldErrors, WorkloadForm, WorkloadFormValues } from './components/WorkloadForm';
-import { compareAllModels, exportComparisonCsv } from './lib/cost-engine';
-import { formatCompactNumber, formatPer1MRate, formatUsd } from './lib/format';
+import { useEffect, useMemo, useState } from 'react';
+import { WorkloadForm } from './components/WorkloadForm';
+import { formatPer1MRate } from './lib/format';
 import {
-  CatalogTier,
-  METERLINE_COMMITTED_CAPACITY_DISCOUNT,
   MODEL_CATALOG,
   PRICING_SNAPSHOT_DATE,
-  TIER_LABELS,
 } from './lib/pricing';
-import { WORKLOAD_PRESETS, WorkloadInput, WorkloadInputSchema } from './lib/schema';
-
-function toFormValues(input: WorkloadInput): WorkloadFormValues {
-  return {
-    workloadName: input.workloadName,
-    taskType: input.taskType,
-    currentModelId: input.currentModelId,
-    requestsPerDay: String(input.requestsPerDay),
-    avgInputTokens: String(input.avgInputTokens),
-    avgOutputTokens: String(input.avgOutputTokens),
-    daysPerMonth: String(input.daysPerMonth),
-  };
-}
-
-const DEFAULT_INPUT = WORKLOAD_PRESETS[0].input;
+import {
+  MAX_WORKLOAD_LINES,
+  MIN_WORKLOAD_LINES,
+  type WorkloadLineDraft,
+  type WorkloadLineField,
+  validateWorkloadLines,
+} from './lib/schema';
+import {
+  createDefaultWorkloadLines,
+  createNewWorkloadLine,
+  createSampleWorkloadLines,
+  duplicateWorkloadLine,
+  loadWorkloadLinesFromStorage,
+  saveWorkloadLinesToStorage,
+} from './lib/workload-storage';
 
 export default function App() {
-  const [formValues, setFormValues] = useState<WorkloadFormValues>(() =>
-    toFormValues(DEFAULT_INPUT),
+  const [lines, setLines] = useState<WorkloadLineDraft[]>(() =>
+    loadWorkloadLinesFromStorage(),
   );
 
-  const parsedValidation = useMemo(() => {
-    const rawCandidate = {
-      workloadName: formValues.workloadName,
-      taskType: formValues.taskType,
-      currentModelId: formValues.currentModelId,
-      requestsPerDay:
-        formValues.requestsPerDay.trim() === ''
-          ? Number.NaN
-          : Number(formValues.requestsPerDay),
-      avgInputTokens:
-        formValues.avgInputTokens.trim() === ''
-          ? Number.NaN
-          : Number(formValues.avgInputTokens),
-      avgOutputTokens:
-        formValues.avgOutputTokens.trim() === ''
-          ? Number.NaN
-          : Number(formValues.avgOutputTokens),
-      daysPerMonth:
-        formValues.daysPerMonth.trim() === ''
-          ? Number.NaN
-          : Number(formValues.daysPerMonth),
-    };
+  useEffect(() => {
+    saveWorkloadLinesToStorage(lines);
+  }, [lines]);
 
-    const parsed = WorkloadInputSchema.safeParse(rawCandidate);
-    if (parsed.success) {
-      return {
-        valid: true as const,
-        errors: {} as FieldErrors,
-        comparison: compareAllModels(parsed.data),
-      };
-    }
+  const validation = useMemo(() => validateWorkloadLines(lines), [lines]);
 
-    const fieldErrors: FieldErrors = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0] as keyof WorkloadFormValues | undefined;
-      if (key && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
+  const invalidLineCount = useMemo(
+    () =>
+      Object.values(validation.errorsByLineId).filter(
+        (errors) => Object.keys(errors).length > 0,
+      ).length,
+    [validation.errorsByLineId],
+  );
+
+  const handleUpdateLine = <K extends WorkloadLineField>(
+    lineId: string,
+    field: K,
+    value: WorkloadLineDraft[K],
+  ) => {
+    setLines((prev) =>
+      prev.map((line) =>
+        line.id === lineId ? { ...line, [field]: value } : line,
+      ),
+    );
+  };
+
+  const handleAddLine = () => {
+    setLines((prev) => {
+      if (prev.length >= MAX_WORKLOAD_LINES) {
+        return prev;
       }
-    }
+      return [...prev, createNewWorkloadLine(prev.length + 1)];
+    });
+  };
 
-    return {
-      valid: false as const,
-      errors: fieldErrors,
-      comparison: null,
-    };
-  }, [formValues]);
+  const handleDuplicateLine = (lineId: string) => {
+    setLines((prev) => {
+      if (prev.length >= MAX_WORKLOAD_LINES) {
+        return prev;
+      }
+      const targetIndex = prev.findIndex((line) => line.id === lineId);
+      if (targetIndex === -1) {
+        return prev;
+      }
+      const duplicated = duplicateWorkloadLine(prev[targetIndex]);
+      return [
+        ...prev.slice(0, targetIndex + 1),
+        duplicated,
+        ...prev.slice(targetIndex + 1),
+      ];
+    });
+  };
 
-  const handleApplyPreset = (preset: WorkloadInput) => {
-    setFormValues(toFormValues(preset));
+  const handleRemoveLine = (lineId: string) => {
+    setLines((prev) => {
+      if (prev.length <= MIN_WORKLOAD_LINES) {
+        return prev;
+      }
+      return prev.filter((line) => line.id !== lineId);
+    });
+  };
+
+  const handleLoadSample = () => {
+    setLines(createSampleWorkloadLines());
   };
 
   const handleReset = () => {
-    setFormValues(toFormValues(DEFAULT_INPUT));
+    setLines(createDefaultWorkloadLines());
   };
-
-  const handleSelectBaseline = (modelId: string) => {
-    setFormValues((prev) => ({
-      ...prev,
-      currentModelId: modelId,
-    }));
-  };
-
-  const handleExportCsv = () => {
-    if (!parsedValidation.valid) {
-      return;
-    }
-    const csv = exportComparisonCsv(parsedValidation.comparison);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const slug = parsedValidation.comparison.input.workloadName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-    link.href = url;
-    link.download = `${slug || 'llm-cost-comparison'}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  const comparison = parsedValidation.comparison;
-
-  const tierSummary = useMemo(() => {
-    const tiers: CatalogTier[] = ['flagship', 'mid', 'smallest'];
-    return tiers.map((tier) => {
-      const models = MODEL_CATALOG.filter((m) => m.tier === tier);
-      const minIn = Math.min(...models.map((m) => m.input));
-      const maxIn = Math.max(...models.map((m) => m.input));
-      return {
-        tier,
-        label: TIER_LABELS[tier],
-        models,
-        priceRange: `${formatPer1MRate(minIn)}–${formatPer1MRate(maxIn)} / 1M in`,
-      };
-    });
-  }, []);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-[1240px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <a
-            href="#calculator"
-            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            href="#workloads"
+            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
           >
             TokenLedger
           </a>
 
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700"
           >
             <a
-              href="#calculator"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              href="#workloads"
+              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
             >
-              Calculator
-            </a>
-            <a
-              href="#model-tiers"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Model Tiers
-            </a>
-            <a
-              href="#methodology"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              Methodology
+              Workloads
             </a>
             <a
               href="#pricing-sources"
-              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
             >
               Pricing Sources
             </a>
@@ -175,239 +128,78 @@ export default function App() {
           <div className="shrink-0">
             <button
               type="button"
-              onClick={handleExportCsv}
-              disabled={!parsedValidation.valid}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              onClick={handleLoadSample}
+              className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              Export CSV
+              Load Sample Workload
             </button>
           </div>
         </div>
       </header>
 
       <main className="flex-1">
-        <section id="calculator" className="max-w-[1240px] mx-auto px-6 pt-10 pb-14">
-          <div className="max-w-2xl mb-8">
+        <section id="workloads" className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-8 pb-12">
+          <div className="max-w-2xl mb-6">
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-balance">
-              Deterministic LLM Cost Optimizer
+              LLM Workload Portfolio
             </h1>
-            <p className="mt-2.5 text-base text-slate-600 leading-relaxed">
-              Model your monthly token spend and compare verified list rates across OpenAI, Anthropic, Google, Mistral, DeepSeek, and Groq using transparent TypeScript math.
+            <p className="mt-2.5 text-base text-slate-700 leading-relaxed">
+              Define up to 10 production LLM workloads—models, monthly request volumes, token shapes, quality targets, repeated-prefix caching eligibility, and 24-hour batch tolerance. Your entries are saved automatically in this browser.
             </p>
           </div>
 
-          <div className="flex flex-col lg:flex-row items-start gap-6">
-            <div className="w-full lg:w-[380px] shrink-0">
-              <WorkloadForm
-                values={formValues}
-                errors={parsedValidation.errors}
-                onChange={setFormValues}
-                onApplyPreset={handleApplyPreset}
-                onReset={handleReset}
-              />
-            </div>
+          <WorkloadForm
+            lines={lines}
+            errorsByLineId={validation.errorsByLineId}
+            formError={validation.formError}
+            onUpdateLine={handleUpdateLine}
+            onAddLine={handleAddLine}
+            onDuplicateLine={handleDuplicateLine}
+            onRemoveLine={handleRemoveLine}
+            onLoadSample={handleLoadSample}
+            onReset={handleReset}
+          />
 
-            <div className="flex-1 min-w-0 w-full space-y-6">
-              {comparison ? (
-                <>
-                  <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-                    <div className="bg-white border border-slate-200 rounded-xl p-4">
-                      <div className="text-xs font-medium text-slate-500">
-                        Monthly Baseline Spend
-                      </div>
-                      <div className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-tabular">
-                        {formatUsd(comparison.baseline.monthlyTotalCostUsd)}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500 font-mono-tabular truncate">
-                        {comparison.baseline.model.name}
-                      </div>
-                    </div>
-
-                    <div className="bg-white border border-slate-200 rounded-xl p-4">
-                      <div className="text-xs font-medium text-slate-500">
-                        Annual Run-Rate
-                      </div>
-                      <div className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-tabular">
-                        {formatUsd(comparison.baseline.annualCostUsd)}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500 font-mono-tabular">
-                        {formatUsd(comparison.baseline.dailyCostUsd)} / active day
-                      </div>
-                    </div>
-
-                    <div className="bg-white border border-slate-200 rounded-xl p-4">
-                      <div className="text-xs font-medium text-slate-500">
-                        Cost / 1k Requests
-                      </div>
-                      <div className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-tabular">
-                        {formatUsd(comparison.baseline.costPer1kRequestsUsd)}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500 font-mono-tabular">
-                        {formatCompactNumber(comparison.baseline.monthlyRequests)} req / mo
-                      </div>
-                    </div>
-
-                    <div className="bg-white border border-slate-200 rounded-xl p-4">
-                      <div className="text-xs font-medium text-slate-500">
-                        Lowest-Cost Alternative
-                      </div>
-                      <div className="mt-1.5 text-2xl font-semibold text-emerald-700 font-mono-tabular">
-                        {comparison.maxAnnualSavingsUsd > 0
-                          ? `-${formatUsd(comparison.maxAnnualSavingsUsd)}/yr`
-                          : 'Optimal'}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500 truncate">
-                        {comparison.lowestCostModel.model.name} ({formatUsd(comparison.lowestCostModel.monthlyTotalCostUsd)}/mo)
-                      </div>
-                    </div>
-                  </div>
-
-                  <ComparisonTable
-                    rows={comparison.comparisons}
-                    onSelectBaseline={handleSelectBaseline}
-                  />
-                </>
-              ) : (
-                <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-                  <h2 className="text-base font-semibold text-slate-900">
-                    Fix highlighted workload fields to calculate spend
-                  </h2>
-                  <p className="mt-1.5 text-sm text-slate-500 max-w-md mx-auto">
-                    All traffic volumes and token counts must be positive whole numbers validated by the Zod workload schema.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="mt-5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors"
-                  >
-                    Restore Default Workload
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section
-          id="model-tiers"
-          className="border-t border-slate-200 bg-white py-14"
-        >
-          <div className="max-w-[1240px] mx-auto px-6">
-            <div className="max-w-2xl mb-8">
-              <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
-                Model Tiers
+          <div
+            aria-live="polite"
+            className="mt-6 bg-white border border-slate-200 rounded-xl px-5 py-4 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+          >
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                {validation.valid
+                  ? 'Workload configuration valid and saved'
+                  : `Attention needed on ${invalidLineCount} workload line${invalidLineCount === 1 ? '' : 's'}`}
               </h2>
-              <p className="mt-2 text-sm text-slate-600">
-                Verified models grouped by vendor tier classifications from PRICING_SOURCES.md (DeepSeek has no mid tier; unclassified models appear in the comparison table).
+              <p className="mt-0.5 text-xs text-slate-600">
+                {validation.valid
+                  ? 'All fields pass schema validation and persist across page reloads. Cost breakdown and optimization results will appear here once enabled.'
+                  : 'Fix the highlighted fields above to validate your workload portfolio.'}
               </p>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {tierSummary.map((group) => (
-                <div
-                  key={group.tier}
-                  className="border border-slate-200 rounded-xl p-6 bg-slate-50/50"
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="text-base font-semibold text-slate-900">
-                      {group.label}
-                    </h3>
-                    <span className="text-xs font-mono-tabular text-slate-500">
-                      {group.priceRange}
-                    </span>
-                  </div>
-                  <ul className="mt-4 space-y-3 divide-y divide-slate-200/70">
-                    {group.models.map((model) => (
-                      <li key={model.id} className="pt-3 first:pt-0">
-                        <div className="flex items-center justify-between text-sm font-medium text-slate-900">
-                          <span>{model.name}</span>
-                          <span className="text-xs font-normal text-slate-500">
-                            {model.provider}
-                          </span>
-                        </div>
-                        <div className="mt-1 text-xs font-mono-tabular text-slate-600">
-                          {formatPer1MRate(model.input)} in · {formatPer1MRate(model.output)} out
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section
-          id="methodology"
-          className="border-t border-slate-200 bg-slate-50 py-14"
-        >
-          <div className="max-w-[1240px] mx-auto px-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-5">
-                <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
-                  Deterministic Cost Methodology
-                </h2>
-                <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-                  Every dollar figure in TokenLedger is calculated directly in TypeScript from verified list prices checked {PRICING_SNAPSHOT_DATE}. No LLM is ever used for arithmetic or cost estimation.
-                </p>
-              </div>
-              <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-4 text-sm text-slate-700">
-                <div>
-                  <h3 className="font-semibold text-slate-900">
-                    1. Monthly Token Volume
-                  </h3>
-                  <p className="mt-1 font-mono-tabular text-xs text-slate-600">
-                    Monthly Input Tokens = Requests/Day × Active Days/Month × Avg Input Tokens
-                  </p>
-                  <p className="mt-0.5 font-mono-tabular text-xs text-slate-600">
-                    Monthly Output Tokens = Requests/Day × Active Days/Month × Avg Output Tokens
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-slate-100">
-                  <h3 className="font-semibold text-slate-900">
-                    2. Spend & Prompt-Length Tiering
-                  </h3>
-                  <p className="mt-1 font-mono-tabular text-xs text-slate-600">
-                    Monthly Spend = (Input Tokens / 1M × Input Rate) + (Output Tokens / 1M × Output Rate)
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                    Models with prompt-length pricing tiers (such as Claude Haiku 5.5 above 100k input tokens) automatically switch to the verified long-context rate.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-slate-100">
-                  <h3 className="font-semibold text-slate-900">
-                    3. Committed Capacity Assumption
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                    Meterline committed capacity is modeled as a flat {(METERLINE_COMMITTED_CAPACITY_DISCOUNT * 100).toFixed(0)}% discount off list prices as of {PRICING_SNAPSHOT_DATE}.
-                  </p>
-                </div>
-              </div>
-            </div>
+            <span className="text-xs font-medium text-slate-700 font-mono-tabular whitespace-nowrap shrink-0">
+              {lines.length} / {MAX_WORKLOAD_LINES} lines
+            </span>
           </div>
         </section>
 
         <section
           id="pricing-sources"
-          className="border-t border-slate-200 bg-white py-14"
+          className="border-t border-slate-200 bg-white py-12"
         >
-          <div className="max-w-[1240px] mx-auto px-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-              <div>
-                <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
-                  Pricing Sources
-                </h2>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  Verified list prices per 1M tokens · Checked {PRICING_SNAPSHOT_DATE}
-                </p>
-              </div>
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
+            <div className="mb-6">
+              <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+                Pricing Sources
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                Verified list prices per 1M tokens from PRICING_CATALOG · Checked {PRICING_SNAPSHOT_DATE} (gpt-6.3-astra checked 2026-12-13)
+              </p>
             </div>
 
             <div className="border border-slate-200 rounded-xl overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700">
                     <th scope="col" className="py-2.5 pl-6 pr-3">Model</th>
                     <th scope="col" className="py-2.5 px-3">Provider</th>
                     <th scope="col" className="py-2.5 px-3 text-right">Input / 1M</th>
@@ -417,26 +209,26 @@ export default function App() {
                     <th scope="col" className="py-2.5 pl-3 pr-6 text-right">Source</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-200">
                   {MODEL_CATALOG.map((model) => (
-                    <tr key={model.id} className="hover:bg-slate-50/70">
+                    <tr key={model.id} className="hover:bg-slate-50">
                       <td className="py-2.5 pl-6 pr-3 font-medium text-slate-900">
                         {model.name}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-600">{model.provider}</td>
-                      <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-700">
+                      <td className="py-2.5 px-3 text-slate-700">{model.provider}</td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-800">
                         {formatPer1MRate(model.input)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-500">
+                      <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-700">
                         {formatPer1MRate(model.cacheRead)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-700">
+                      <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-800">
                         {formatPer1MRate(model.output)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-500">
+                      <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-700">
                         {model.batchInput !== null && model.batchOutput !== null
                           ? `${formatPer1MRate(model.batchInput)} / ${formatPer1MRate(model.batchOutput)}`
-                          : model.provider === 'Mistral'
+                          : model.unverifiedNotes?.some((n) => n.includes('batch'))
                             ? 'UNVERIFIED'
                             : 'Not listed'}
                       </td>
@@ -445,7 +237,7 @@ export default function App() {
                           href={model.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-xs font-medium text-blue-600 hover:underline"
+                          className="text-xs font-medium text-blue-700 hover:underline rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                         >
                           Official Pricing
                         </a>
@@ -460,9 +252,9 @@ export default function App() {
       </main>
 
       <footer className="border-t border-slate-200 bg-slate-50 py-6">
-        <div className="max-w-[1240px] mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
           <span>TokenLedger · Deterministic LLM Cost Optimizer</span>
-          <span>List prices checked {PRICING_SNAPSHOT_DATE} · Meterline committed capacity = 20% off list</span>
+          <span>List prices checked {PRICING_SNAPSHOT_DATE} · Saved locally in browser storage</span>
         </div>
       </footer>
     </div>
