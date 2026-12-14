@@ -205,11 +205,14 @@ export const StoredWorkloadDraftSchema = z.object({
     .max(MAX_WORKLOAD_LINES),
 });
 
+export type WorkloadFormState = z.infer<typeof StoredWorkloadDraftSchema>;
+
 export type WorkloadLineField = Exclude<keyof WorkloadLineDraft, 'id'>;
 export type WorkloadLineFieldErrors = Partial<Record<WorkloadLineField, string>>;
 
 export interface MultiLineValidationResult {
   valid: boolean;
+  workload: ValidatedMultiLineWorkload | null;
   lines: ValidatedWorkloadLine[] | null;
   errorsByLineId: Record<string, WorkloadLineFieldErrors>;
   formError: string | null;
@@ -243,6 +246,7 @@ export function validateWorkloadLines(
   if (parsed.success) {
     return {
       valid: true,
+      workload: parsed.data,
       lines: parsed.data.lines,
       errorsByLineId: {},
       formError: null,
@@ -274,8 +278,15 @@ export function validateWorkloadLines(
 
   return {
     valid: false,
+    workload: null,
     lines: null,
     errorsByLineId,
     formError,
   };
+}
+
+export function validateWorkloadForm(
+  formState: WorkloadFormState,
+): MultiLineValidationResult {
+  return validateWorkloadLines(formState.lines);
 }

@@ -3,8 +3,9 @@ import {
   MAX_WORKLOAD_LINES,
   MIN_WORKLOAD_LINES,
   StoredWorkloadDraftSchema,
-  ValidatedWorkloadLine,
-  WorkloadLineDraft,
+  type ValidatedWorkloadLine,
+  type WorkloadFormState,
+  type WorkloadLineDraft,
 } from './schema';
 
 export const WORKLOAD_STORAGE_KEY = 'tokenledger.workload_lines.v1';
@@ -39,6 +40,13 @@ export function createDefaultWorkloadLines(): WorkloadLineDraft[] {
       batchablePct: 10,
     },
   ];
+}
+
+export function createDefaultWorkloadFormState(): WorkloadFormState {
+  return {
+    version: 1,
+    lines: createDefaultWorkloadLines(),
+  };
 }
 
 export function createSampleWorkloadLines(): WorkloadLineDraft[] {
@@ -80,6 +88,13 @@ export function createSampleWorkloadLines(): WorkloadLineDraft[] {
       batchablePct: 20,
     },
   ];
+}
+
+export function createSampleWorkloadFormState(): WorkloadFormState {
+  return {
+    version: 1,
+    lines: createSampleWorkloadLines(),
+  };
 }
 
 export function createNewWorkloadLine(lineNumber: number): WorkloadLineDraft {
@@ -172,8 +187,17 @@ export function loadWorkloadLinesFromStorage(
   }
 }
 
-export function saveWorkloadLinesToStorage(
-  lines: readonly WorkloadLineDraft[],
+export function loadWorkloadFormStateFromStorage(
+  storage: StorageAdapter | null = resolveBrowserStorage(),
+): WorkloadFormState {
+  return {
+    version: 1,
+    lines: loadWorkloadLinesFromStorage(storage),
+  };
+}
+
+export function saveWorkloadFormStateToStorage(
+  formState: WorkloadFormState,
   storage: StorageAdapter | null = resolveBrowserStorage(),
 ): boolean {
   if (!storage) {
@@ -183,13 +207,26 @@ export function saveWorkloadLinesToStorage(
   try {
     const payload = JSON.stringify({
       version: 1,
-      lines,
+      lines: formState.lines,
     });
     storage.setItem(WORKLOAD_STORAGE_KEY, payload);
     return true;
   } catch {
     return false;
   }
+}
+
+export function saveWorkloadLinesToStorage(
+  lines: readonly WorkloadLineDraft[],
+  storage: StorageAdapter | null = resolveBrowserStorage(),
+): boolean {
+  return saveWorkloadFormStateToStorage(
+    {
+      version: 1,
+      lines: [...lines],
+    },
+    storage,
+  );
 }
 
 export function toLeverEngineLineInput(line: ValidatedWorkloadLine): WorkloadLineInput {

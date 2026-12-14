@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { WorkloadForm } from './components/WorkloadForm';
-import { formatPer1MRate } from './lib/format';
+import { formatPer1MRate, formatUsd } from './lib/format';
 import {
   MODEL_CATALOG,
   PRICING_SNAPSHOT_DATE,
@@ -8,29 +8,43 @@ import {
 import {
   MAX_WORKLOAD_LINES,
   MIN_WORKLOAD_LINES,
+  type WorkloadFormState,
   type WorkloadLineDraft,
   type WorkloadLineField,
-  validateWorkloadLines,
+  validateWorkloadForm,
 } from './lib/schema';
 import {
-  createDefaultWorkloadLines,
+  calculateWorkloadSavings,
+  type WorkloadSavingsReport,
+} from './lib/workload-savings';
+import {
+  createDefaultWorkloadFormState,
   createNewWorkloadLine,
-  createSampleWorkloadLines,
+  createSampleWorkloadFormState,
   duplicateWorkloadLine,
-  loadWorkloadLinesFromStorage,
-  saveWorkloadLinesToStorage,
+  loadWorkloadFormStateFromStorage,
+  saveWorkloadFormStateToStorage,
 } from './lib/workload-storage';
 
 export default function App() {
-  const [lines, setLines] = useState<WorkloadLineDraft[]>(() =>
-    loadWorkloadLinesFromStorage(),
+  const [formState, setFormState] = useState<WorkloadFormState>(() =>
+    loadWorkloadFormStateFromStorage(),
+  );
+  const [savingsReport, setSavingsReport] = useState<WorkloadSavingsReport | null>(
+    null,
+  );
+  const [submitAttemptError, setSubmitAttemptError] = useState<string | null>(
+    null,
   );
 
   useEffect(() => {
-    saveWorkloadLinesToStorage(lines);
-  }, [lines]);
+    saveWorkloadFormStateToStorage(formState);
+  }, [formState]);
 
-  const validation = useMemo(() => validateWorkloadLines(lines), [lines]);
+  const validation = useMemo(
+    () => validateWorkloadForm(formState),
+    [formState],
+  );
 
   const invalidLineCount = useMemo(
     () =>
@@ -40,60 +54,103 @@ export default function App() {
     [validation.errorsByLineId],
   );
 
+  const isReportStale = useMemo(() => {
+    if (!savingsReport) {
+      return false;
+    }
+    if (!validation.valid || !validation.workload) {
+      return true;
+    }
+    return (
+      JSON.stringify(savingsReport.input) !== JSON.stringify(validation.workload)
+    );
+  }, [savingsReport, validation]);
+
   const handleUpdateLine = <K extends WorkloadLineField>(
     lineId: string,
     field: K,
     value: WorkloadLineDraft[K],
   ) => {
-    setLines((prev) =>
-      prev.map((line) =>
+    setSubmitAttemptError(null);
+    setFormState((prev) => ({
+      ...prev,
+      lines: prev.lines.map((line) =>
         line.id === lineId ? { ...line, [field]: value } : line,
       ),
-    );
+    }));
   };
 
   const handleAddLine = () => {
-    setLines((prev) => {
-      if (prev.length >= MAX_WORKLOAD_LINES) {
+    setSubmitAttemptError(null);
+    setFormState((prev) => {
+      if (prev.lines.length >= MAX_WORKLOAD_LINES) {
         return prev;
       }
-      return [...prev, createNewWorkloadLine(prev.length + 1)];
+      return {
+        ...prev,
+        lines: [...prev.lines, createNewWorkloadLine(prev.lines.length + 1)],
+      };
     });
   };
 
   const handleDuplicateLine = (lineId: string) => {
-    setLines((prev) => {
-      if (prev.length >= MAX_WORKLOAD_LINES) {
+    setSubmitAttemptError(null);
+    setFormState((prev) => {
+      if (prev.lines.length >= MAX_WORKLOAD_LINES) {
         return prev;
       }
-      const targetIndex = prev.findIndex((line) => line.id === lineId);
+      const targetIndex = prev.lines.findIndex((line) => line.id === lineId);
       if (targetIndex === -1) {
         return prev;
       }
-      const duplicated = duplicateWorkloadLine(prev[targetIndex]);
-      return [
-        ...prev.slice(0, targetIndex + 1),
-        duplicated,
-        ...prev.slice(targetIndex + 1),
-      ];
+      const duplicated = duplicateWorkloadLine(prev.lines[targetIndex]);
+      return {
+        ...prev,
+        lines: [
+          ...prev.lines.slice(0, targetIndex + 1),
+          duplicated,
+          ...prev.lines.slice(targetIndex + 1),
+        ],
+      };
     });
   };
 
   const handleRemoveLine = (lineId: string) => {
-    setLines((prev) => {
-      if (prev.length <= MIN_WORKLOAD_LINES) {
+    setSubmitAttemptError(null);
+    setFormState((prev) => {
+      if (prev.lines.length <= MIN_WORKLOAD_LINES) {
         return prev;
       }
-      return prev.filter((line) => line.id !== lineId);
+      return {
+        ...prev,
+        lines: prev.lines.filter((line) => line.id !== lineId),
+      };
     });
   };
 
   const handleLoadSample = () => {
-    setLines(createSampleWorkloadLines());
+    setSubmitAttemptError(null);
+    setFormState(createSampleWorkloadFormState());
   };
 
   const handleReset = () => {
-    setLines(createDefaultWorkloadLines());
+    setSubmitAttemptError(null);
+    setFormState(createDefaultWorkloadFormState());
+    setSavingsReport(null);
+  };
+
+  const handleCalculateSavings = () => {
+    const currentValidation = validateWorkloadForm(formState);
+    if (!currentValidation.valid || !currentValidation.workload) {
+      setSubmitAttemptError(
+        'Fix the highlighted fields in your workload lines before calculating savings.',
+      );
+      return;
+    }
+
+    setSubmitAttemptError(null);
+    const nextReport = calculateWorkloadSavings(currentValidation.workload);
+    setSavingsReport(nextReport);
   };
 
   return (
@@ -118,6 +175,12 @@ export default function App() {
               Workloads
             </a>
             <a
+              href="#savings-totals"
+              className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
+            >
+              Savings Totals
+            </a>
+            <a
               href="#pricing-sources"
               className="hover:text-slate-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600"
             >
@@ -129,7 +192,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLoadSample}
-              className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             >
               Load Sample Workload
             </button>
@@ -138,48 +201,204 @@ export default function App() {
       </header>
 
       <main className="flex-1">
-        <section id="workloads" className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-8 pb-12">
+        <section
+          id="workloads"
+          className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-8 pb-10"
+        >
           <div className="max-w-2xl mb-6">
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-balance">
               LLM Workload Portfolio
             </h1>
             <p className="mt-2.5 text-base text-slate-700 leading-relaxed">
-              Define up to 10 production LLM workloads—models, monthly request volumes, token shapes, quality targets, repeated-prefix caching eligibility, and 24-hour batch tolerance. Your entries are saved automatically in this browser.
+              Define up to 10 production LLM workloads—models, monthly request volumes, token shapes, quality targets, repeated-prefix caching eligibility, and 24-hour batch tolerance. Click Calculate savings to run the optimization lever engine.
             </p>
           </div>
 
           <WorkloadForm
-            lines={lines}
+            lines={formState.lines}
             errorsByLineId={validation.errorsByLineId}
-            formError={validation.formError}
+            formError={submitAttemptError ?? validation.formError}
             onUpdateLine={handleUpdateLine}
             onAddLine={handleAddLine}
             onDuplicateLine={handleDuplicateLine}
             onRemoveLine={handleRemoveLine}
             onLoadSample={handleLoadSample}
             onReset={handleReset}
+            onCalculate={handleCalculateSavings}
           />
+        </section>
 
-          <div
-            aria-live="polite"
-            className="mt-6 bg-white border border-slate-200 rounded-xl px-5 py-4 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
-          >
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                {validation.valid
-                  ? 'Workload configuration valid and saved'
-                  : `Attention needed on ${invalidLineCount} workload line${invalidLineCount === 1 ? '' : 's'}`}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
-                {validation.valid
-                  ? 'All fields pass schema validation and persist across page reloads. Cost breakdown and optimization results will appear here once enabled.'
-                  : 'Fix the highlighted fields above to validate your workload portfolio.'}
-              </p>
+        <section
+          id="savings-totals"
+          aria-labelledby="savings-totals-heading"
+          className="max-w-[1200px] mx-auto px-4 sm:px-6 pb-14"
+        >
+          {savingsReport ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200">
+                <div>
+                  <h2
+                    id="savings-totals-heading"
+                    className="text-lg font-semibold text-slate-900"
+                  >
+                    Raw Savings Totals
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    {savingsReport.totals.lineCount} workload line{savingsReport.totals.lineCount === 1 ? '' : 's'} evaluated by optimizeWorkloadLine ·{' '}
+                    {isReportStale
+                      ? 'Inputs changed since last run — click Calculate savings to update.'
+                      : 'Results match current workload inputs.'}
+                  </p>
+                </div>
+                {isReportStale && (
+                  <button
+                    type="button"
+                    onClick={handleCalculateSavings}
+                    className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                  >
+                    Recalculate savings
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="py-1">
+                  <div className="text-xs font-medium text-slate-600">
+                    Current Monthly Cost
+                  </div>
+                  <div className="mt-1 text-2xl font-semibold text-slate-900 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.currentMonthlyCostUsd)}
+                  </div>
+                </div>
+
+                <div className="py-1">
+                  <div className="text-xs font-medium text-slate-600">
+                    Optimised Monthly Cost
+                  </div>
+                  <div className="mt-1 text-2xl font-semibold text-slate-900 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.optimisedMonthlyCostUsd)}
+                  </div>
+                </div>
+
+                <div className="py-1">
+                  <div className="text-xs font-medium text-slate-600">
+                    Total Monthly Saving
+                  </div>
+                  <div className="mt-1 text-2xl font-semibold text-emerald-700 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.totalMonthlySavingUsd)}
+                  </div>
+                </div>
+
+                <div className="py-1">
+                  <div className="text-xs font-medium text-slate-600">
+                    Total Annual Saving
+                  </div>
+                  <div className="mt-1 text-2xl font-semibold text-emerald-700 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.totalAnnualSavingUsd)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm">
+                <div>
+                  <div className="text-xs text-slate-600">1. Downgrade</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.downgradeSavingUsd)}/mo
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-600">2. Routing</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.routingSavingUsd)}/mo
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-600">3. Caching</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.cachingSavingUsd)}/mo
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-600">4. Batch</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.batchSavingUsd)}/mo
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-600">5. Meterline 20%</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 font-mono-tabular">
+                    {formatUsd(savingsReport.totals.meterlineSavingUsd)}/mo
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-200 overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
+                      <th scope="col" className="py-2 pr-4">Line</th>
+                      <th scope="col" className="py-2 px-3 text-right whitespace-nowrap">Current / mo</th>
+                      <th scope="col" className="py-2 px-3 text-right whitespace-nowrap">Optimised / mo</th>
+                      <th scope="col" className="py-2 px-3 text-right whitespace-nowrap">Monthly Saving</th>
+                      <th scope="col" className="py-2 px-3 text-right whitespace-nowrap">Annual Saving</th>
+                      <th scope="col" className="py-2 pl-3 text-right whitespace-nowrap">Already Efficient</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {savingsReport.lineResults.map(({ lineId, lineName, result }) => (
+                      <tr key={lineId}>
+                        <td className="py-2.5 pr-4 font-medium text-slate-900">
+                          {lineName}
+                          <div className="text-xs font-normal text-slate-600 font-mono-tabular">
+                            {result.input.currentModelId} · {result.downgrade.recommendation}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-800 whitespace-nowrap">
+                          {formatUsd(result.currentMonthlyCostUsd)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-800 whitespace-nowrap">
+                          {formatUsd(result.optimisedMonthlyCostUsd)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-emerald-700 whitespace-nowrap">
+                          {formatUsd(result.totalMonthlySavingUsd)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular text-emerald-700 whitespace-nowrap">
+                          {formatUsd(result.totalAnnualSavingUsd)}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right font-mono-tabular text-slate-700 whitespace-nowrap">
+                          {result.alreadyEfficient ? 'Yes' : 'No'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <span className="text-xs font-medium text-slate-700 font-mono-tabular whitespace-nowrap shrink-0">
-              {lines.length} / {MAX_WORKLOAD_LINES} lines
-            </span>
-          </div>
+          ) : (
+            <div
+              aria-live="polite"
+              className="bg-white border border-slate-200 rounded-xl px-5 py-5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+            >
+              <div>
+                <h2
+                  id="savings-totals-heading"
+                  className="text-sm font-semibold text-slate-900"
+                >
+                  {validation.valid
+                    ? 'Ready to calculate savings'
+                    : `Attention needed on ${invalidLineCount} workload line${invalidLineCount === 1 ? '' : 's'}`}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {validation.valid
+                    ? 'Click "Calculate savings" above to run the 5-lever engine across your configured workload lines.'
+                    : 'Fix the highlighted fields above, then click "Calculate savings".'}
+                </p>
+              </div>
+              <span className="text-xs font-medium text-slate-700 font-mono-tabular whitespace-nowrap shrink-0">
+                {formState.lines.length} / {MAX_WORKLOAD_LINES} lines
+              </span>
+            </div>
+          )}
         </section>
 
         <section

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Copy, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { Calculator, Copy, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { PRICING_CATALOG, type PricingProvider } from '../data/pricing';
 import { formatPer1MRate } from '../lib/format';
 import type { LeverTaskType, QualityRequirement } from '../lib/levers/types';
@@ -28,6 +28,7 @@ interface WorkloadFormProps {
   onRemoveLine: (lineId: string) => void;
   onLoadSample: () => void;
   onReset: () => void;
+  onCalculate: () => void;
 }
 
 const PROVIDER_ORDER: readonly PricingProvider[] = [
@@ -49,6 +50,7 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
   onRemoveLine,
   onLoadSample,
   onReset,
+  onCalculate,
 }) => {
   const modelsByProvider = useMemo(() => {
     return PROVIDER_ORDER.map((provider) => ({
@@ -98,7 +100,7 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
             type="button"
             onClick={onAddLine}
             disabled={!canAddOrDuplicate}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             Add Line
@@ -576,22 +578,33 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
         })}
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+      <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <p className="text-xs text-slate-600">
           {canAddOrDuplicate
             ? `You can add up to ${MAX_WORKLOAD_LINES - lines.length} more workload line${MAX_WORKLOAD_LINES - lines.length === 1 ? '' : 's'}.`
             : `Maximum of ${MAX_WORKLOAD_LINES} workload lines reached. Remove a line to add another.`}
         </p>
 
-        <button
-          type="button"
-          onClick={onAddLine}
-          disabled={!canAddOrDuplicate}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          Add Another Workload Line
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onAddLine}
+            disabled={!canAddOrDuplicate}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Add Another Workload Line
+          </button>
+
+          <button
+            type="button"
+            onClick={onCalculate}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            <Calculator className="w-4 h-4" aria-hidden="true" />
+            Calculate savings
+          </button>
+        </div>
       </div>
     </section>
   );
