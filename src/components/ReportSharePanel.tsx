@@ -34,7 +34,6 @@ export const ReportSharePanel: React.FC<ReportSharePanelProps> = ({
   const [isSubmittingLead, setIsSubmittingLead] = useState(false);
   const [leadError, setLeadError] = useState<string | null>(null);
   const [leadOutcome, setLeadOutcome] = useState<{
-    emailSent: boolean;
     message: string;
     reportPath: string | null;
   } | null>(null);
@@ -134,16 +133,14 @@ export const ReportSharePanel: React.FC<ReportSharePanelProps> = ({
 
       const data = payload as {
         saved?: boolean;
-        emailSent?: boolean;
         reportPath?: string | null;
         message?: string;
       };
 
       setLeadOutcome({
-        emailSent: Boolean(data.emailSent),
         message:
           data.message ??
-          'Saved your report request.',
+          "We've also emailed it to you (email delivery works for the demo account only).",
         reportPath: data.reportPath ?? `/r/${reportId}`,
       });
     } catch (err) {
@@ -342,25 +339,27 @@ export const ReportSharePanel: React.FC<ReportSharePanelProps> = ({
         {leadOutcome && (
           <div
             role="status"
-            className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
-              leadOutcome.emailSent
-                ? 'bg-slate-50 border-slate-300 text-slate-900'
-                : 'bg-amber-50 border-amber-300 text-amber-950'
-            }`}
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900"
           >
             <div className="flex items-start gap-2">
-              {leadOutcome.emailSent ? (
-                <CheckCircle2
-                  className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-              ) : (
-                <AlertCircle
-                  className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-              )}
-              <span>{leadOutcome.message}</span>
+              <CheckCircle2
+                className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1">
+                {leadOutcome.reportPath && (
+                  <p className="font-medium text-slate-900">
+                    Report link:{' '}
+                    <a
+                      href={leadOutcome.reportPath}
+                      className="font-semibold text-blue-700 hover:underline rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                    >
+                      {leadOutcome.reportPath}
+                    </a>
+                  </p>
+                )}
+                <p className="text-slate-700">{leadOutcome.message}</p>
+              </div>
             </div>
             {leadOutcome.reportPath && (
               <a

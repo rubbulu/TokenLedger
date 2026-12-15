@@ -163,11 +163,20 @@ function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;');
 }
 
+export const DEFAULT_RESEND_FROM_EMAIL = 'TokenLedger <onboarding@resend.dev>';
+
+export function resolveResendFromEmail(rawFromEmail: string | undefined): string {
+  return isConfiguredSecret(rawFromEmail)
+    ? rawFromEmail.trim()
+    : DEFAULT_RESEND_FROM_EMAIL;
+}
+
 export function createResendEmailSender(
   resendApiKey: string,
-  fromEmail: string = 'TokenLedger <onboarding@resend.dev>',
+  fromEmail: string = DEFAULT_RESEND_FROM_EMAIL,
   fetchImpl: typeof fetch = fetch,
 ): EmailSender {
+  const resolvedFromEmail = resolveResendFromEmail(fromEmail);
   return {
     async sendReportEmail({
       toEmail,
@@ -219,7 +228,7 @@ export function createResendEmailSender(
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: fromEmail,
+          from: resolvedFromEmail,
           to: [toEmail],
           subject,
           html: htmlParts.join('\n'),

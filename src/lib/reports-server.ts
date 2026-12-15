@@ -15,6 +15,7 @@ import {
   createResendEmailSender,
   createSupabaseStore,
   isConfiguredSecret,
+  resolveResendFromEmail,
 } from './supabase-server.ts';
 import { calculateWorkloadSavings, type WorkloadSavingsReport } from './workload-savings.ts';
 import type { ValidatedMultiLineWorkload } from './workload-schema-core.ts';
@@ -321,6 +322,9 @@ export type SubmitLeadHttpResult =
       };
     };
 
+export const LEAD_SAVED_EMAIL_NOTICE =
+  "We've also emailed it to you (email delivery works for the demo account only).";
+
 export async function executeSubmitLead(params: {
   body: unknown;
   clientIp: string;
@@ -396,74 +400,48 @@ export async function executeSubmitLead(params: {
       kind: data.kind,
     });
 
-    // Attempt email delivery after persisting the lead; if email fails, keep the lead
-    // and return a clear message so the UI still shows the saved status & report link.
+    // Attempt email delivery after persisting the lead; if Resend rejects the
+    // recipient or is unavailable, keep the lead and surface the report link
+    // without showing an error.
     let emailSender = params.emailSender;
     if (!emailSender && isConfiguredSecret(params.env.resendApiKey)) {
       emailSender = createResendEmailSender(
         params.env.resendApiKey,
-        isConfiguredSecret(params.env.resendFromEmail)
-          ? params.env.resendFromEmail
-          : undefined,
+        resolveResendFromEmail(params.env.resendFromEmail),
       );
     }
 
-    if (!emailSender) {
-      return {
-        status: 200,
-        body: {
-          saved: true,
-          emailSent: false,
-          reportId,
-          reportPath,
-          message: reportPath
-            ? `Your details were saved, but email delivery is not configured right now. Use your direct report link ${reportPath}.`
-            : 'Your details were saved, but email delivery is not configured right now.',
-        },
-      };
+    let emailSent = false;
+    if (emailSender) {
+      const appOrigin = resolvePublicAppUrl(
+        params.env.appUrl,
+        params.env.vercelUrl,
+      );
+      const reportUrl = reportPath ? `${appOrigin}${reportPath}` : null;
+
+      try {
+        await emailSender.sendReportEmail({
+          toEmail: data.email,
+          reportUrl,
+          kind: data.kind,
+          company: data.company || undefined,
+        });
+        emailSent = true;
+      } catch {
+        emailSent = false;
+      }
     }
 
-    const appOrigin = resolvePublicAppUrl(
-      params.env.appUrl,
-      params.env.vercelUrl,
-    );
-    const reportUrl = reportPath ? `${appOrigin}${reportPath}` : null;
-
-    try {
-      await emailSender.sendReportEmail({
-        toEmail: data.email,
-        reportUrl,
-        kind: data.kind,
-        company: data.company || undefined,
-      });
-
-      return {
-        status: 200,
-        body: {
-          saved: true,
-          emailSent: true,
-          reportId,
-          reportPath,
-          message:
-            data.kind === 'price_alert'
-              ? `Saved! We sent a confirmation email with your stack report link to ${data.email}.`
-              : `Saved and sent your report link to ${data.email}.`,
-        },
-      };
-    } catch {
-      return {
-        status: 200,
-        body: {
-          saved: true,
-          emailSent: false,
-          reportId,
-          reportPath,
-          message: reportPath
-            ? `Your request was saved, but the email could not be sent right now. Copy your direct report link ${reportPath} below.`
-            : 'Your request was saved, but the email could not be sent right now.',
-        },
-      };
-    }
+    return {
+      status: 200,
+      body: {
+        saved: true,
+        emailSent,
+        reportId,
+        reportPath,
+        message: LEAD_SAVED_EMAIL_NOTICE,
+      },
+    };
   } catch {
     return {
       status: 502,

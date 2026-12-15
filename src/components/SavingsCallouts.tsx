@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, Bell, CheckCircle2, Layers } from 'lucide-react';
+import { Bell, CheckCircle2, Layers } from 'lucide-react';
 import { formatCurrency } from '../lib/format';
 import {
   PriceDropAlertEmailSchema,
@@ -25,7 +25,6 @@ export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [alertOutcome, setAlertOutcome] = useState<{
     email: string;
-    emailSent: boolean;
     message: string;
     reportPath: string | null;
   } | null>(null);
@@ -84,17 +83,15 @@ export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({
       }
 
       const data = payload as {
-        emailSent?: boolean;
         message?: string;
         reportPath?: string | null;
       };
 
       setAlertOutcome({
         email: parsed.data,
-        emailSent: Boolean(data.emailSent),
         message:
           data.message ??
-          `Price-drop alerts saved for ${parsed.data}.`,
+          "We've also emailed it to you (email delivery works for the demo account only).",
         reportPath: data.reportPath ?? (reportId ? `/r/${reportId}` : null),
       });
     } catch (err) {
@@ -203,35 +200,27 @@ export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({
             {alertOutcome ? (
               <div
                 role="status"
-                className={`mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${
-                  alertOutcome.emailSent
-                    ? 'bg-slate-50 border-slate-200 text-slate-800'
-                    : 'bg-amber-50 border-amber-300 text-amber-950'
-                }`}
+                className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-xs text-slate-900"
               >
                 <div className="flex items-start gap-2">
-                  {alertOutcome.emailSent ? (
-                    <CheckCircle2
-                      className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <AlertCircle
-                      className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>
-                    {alertOutcome.message}{' '}
+                  <CheckCircle2
+                    className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
                     {alertOutcome.reportPath && (
-                      <a
-                        href={alertOutcome.reportPath}
-                        className="font-semibold text-blue-700 hover:underline"
-                      >
-                        View saved report ({alertOutcome.reportPath})
-                      </a>
+                      <p className="font-medium text-slate-900">
+                        Report link:{' '}
+                        <a
+                          href={alertOutcome.reportPath}
+                          className="font-semibold text-blue-700 hover:underline rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                        >
+                          {alertOutcome.reportPath}
+                        </a>
+                      </p>
                     )}
-                  </span>
+                    <p className="text-slate-700">{alertOutcome.message}</p>
+                  </div>
                 </div>
                 <button
                   type="button"

@@ -7,10 +7,17 @@ import {
   buildHourlyCounterKey,
 } from '../reports-schema';
 import {
+  LEAD_SAVED_EMAIL_NOTICE,
   executeSaveReport,
   executeSubmitLead,
 } from '../reports-server';
-import type { EmailSender, SupabaseStore } from '../supabase-server';
+import {
+  DEFAULT_RESEND_FROM_EMAIL,
+  type EmailSender,
+  type SupabaseStore,
+  createResendEmailSender,
+  resolveResendFromEmail,
+} from '../supabase-server';
 
 function buildValidWorkloadInput() {
   return {
@@ -222,11 +229,11 @@ describe('save-report recomputation and lead email resilience', () => {
     expect('email' in stored).toBe(false);
   });
 
-  it('keeps the lead in Supabase and returns a clear message when email sending fails', async () => {
+  it('keeps the lead in Supabase and returns the report link and demo notice without error when email sending fails', async () => {
     const fake = createInTestFakeSupabaseStore();
     const failingEmailSender: EmailSender = {
       async sendReportEmail() {
-        throw new Error('Resend upstream 500');
+        throw new Error('Resend rejected recipient address in test mode');
       },
     };
 
@@ -249,12 +256,53 @@ describe('save-report recomputation and lead email resilience', () => {
     expect(res.body.saved).toBe(true);
     expect(res.body.emailSent).toBe(false);
     expect(res.body.reportPath).toBe('/r/ZxYwVu1234');
-    expect(res.body.message.toLowerCase()).toContain('saved');
+    expect(res.body.message).toBe(LEAD_SAVED_EMAIL_NOTICE);
     expect(fake.leads).toHaveLength(1);
     expect(fake.leads[0]).toMatchObject({
       report_id: 'ZxYwVu1234',
       email: 'founder@startup.io',
       kind: 'price_alert',
     });
+  });
+
+  it('defaults Resend sender to TokenLedger <onboarding@resend.dev> and honors RESEND_FROM_EMAIL when set', async () => {
+    expect(resolveResendFromEmail(undefined)).toBe(DEFAULT_RESEND_FROM_EMAIL);
+    expect(resolveResendFromEmail('')).toBe(DEFAULT_RESEND_FROM_EMAIL);
+    expect(resolveResendFromEmail('TokenLedger Alerts <alerts@custom.dev>')).toBe(
+      'TokenLedger Alerts <alerts@custom.dev>',
+    );
+
+    const capturedPayloads: Array<Record<string, unknown>> = [];
+    const mockFetch: typeof fetch = (async (_url, init) => {
+      capturedPayloads.push(JSON.parse(String(init?.body ?? '{}')));
+      return new Response(JSON.stringify({ id: 'email_123' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const defaultSender = createResendEmailSender(
+      're_test_key_placeholder',
+      resolveResendFromEmail(undefined),
+      mockFetch,
+    );
+    await defaultSender.sendReportEmail({
+      toEmail: 'owner@example.com',
+      reportUrl: 'https://tokenledger.example/r/AbCdEf1234',
+      kind: 'report_email',
+    });
+    expect(capturedPayloads[0]?.from).toBe('TokenLedger <onboarding@resend.dev>');
+
+    const customSender = createResendEmailSender(
+      're_test_key_placeholder',
+      resolveResendFromEmail('Custom <reports@example.com>'),
+      mockFetch,
+    );
+    await customSender.sendReportEmail({
+      toEmail: 'owner@example.com',
+      reportUrl: 'https://tokenledger.example/r/AbCdEf1234',
+      kind: 'report_email',
+    });
+    expect(capturedPayloads[1]?.from).toBe('Custom <reports@example.com>');
   });
 });
