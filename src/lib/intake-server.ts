@@ -7,13 +7,22 @@ import {
   INTAKE_TIMEOUT_MS,
   buildIntakePromptInput,
 } from '../prompts/intake-prompt.ts';
-import type { IntakeRateLimiter } from './intake-rate-limit.ts';
+import {
+  type IntakeRateLimiter,
+  createIntakeRateLimiter,
+} from './intake-rate-limit.ts';
 import {
   INTAKE_RESPONSE_JSON_SCHEMA,
   IntakeRequestSchema,
   type IntakeWorkloadLine,
   parseIntakeModelOutput,
 } from './intake-schema.ts';
+import { logServerError } from './server-error-log.ts';
+import {
+  type SupabaseStore,
+  createSupabaseStore,
+  isConfiguredSecret,
+} from './supabase-server.ts';
 
 export interface IntakeInteractionClient {
   extractJson(params: {
@@ -29,7 +38,12 @@ export interface ExecuteIntakeInput {
   body: unknown;
   clientIp: string;
   apiKey: string | undefined;
-  limiter: IntakeRateLimiter;
+  limiter?: IntakeRateLimiter;
+  store?: Pick<SupabaseStore, 'incrementCounter'>;
+  storageEnv?: {
+    supabaseUrl?: string;
+    supabaseServiceRoleKey?: string;
+  };
   clientFactory?: (apiKey: string) => IntakeInteractionClient;
   timeoutMs?: number;
 }
@@ -43,7 +57,7 @@ export type ExecuteIntakeHttpResult =
       };
     }
   | {
-      status: 400 | 422 | 429 | 502 | 503 | 504;
+      status: 400 | 422 | 429 | 500 | 502 | 503 | 504;
       headers?: Record<string, string>;
       body: {
         error: string;
@@ -135,6 +149,8 @@ export async function executeIntake({
   clientIp,
   apiKey,
   limiter,
+  store,
+  storageEnv,
   clientFactory = createDefaultGeminiIntakeClient,
   timeoutMs = INTAKE_TIMEOUT_MS,
 }: ExecuteIntakeInput): Promise<ExecuteIntakeHttpResult> {
@@ -165,7 +181,52 @@ export async function executeIntake({
     };
   }
 
-  const limitDecision = limiter.checkAndConsume(clientIp);
+  let resolvedLimiter = limiter;
+  if (!resolvedLimiter) {
+    let counterStore = store;
+    if (!counterStore) {
+      if (
+        !isConfiguredSecret(storageEnv?.supabaseUrl) ||
+        !isConfiguredSecret(storageEnv?.supabaseServiceRoleKey)
+      ) {
+        logServerError(
+          'api/intake',
+          'Supabase credentials are not configured for intake rate limiting.',
+        );
+        return {
+          status: 500,
+          body: {
+            error:
+              'AI intake is temporarily unavailable. Please use the manual form below.',
+            code: 'storage_unconfigured',
+            fallbackToManual: true,
+          },
+        };
+      }
+      counterStore = createSupabaseStore(
+        storageEnv.supabaseUrl,
+        storageEnv.supabaseServiceRoleKey,
+      );
+    }
+    resolvedLimiter = createIntakeRateLimiter({ store: counterStore });
+  }
+
+  let limitDecision;
+  try {
+    limitDecision = await resolvedLimiter.checkAndConsume(clientIp);
+  } catch (err) {
+    logServerError('api/intake', err);
+    return {
+      status: 500,
+      body: {
+        error:
+          'AI intake could not verify rate limits right now. Please use the manual form below.',
+        code: 'rate_limit_error',
+        fallbackToManual: true,
+      },
+    };
+  }
+
   if (!limitDecision.allowed) {
     return {
       status: limitDecision.status,
@@ -201,6 +262,7 @@ export async function executeIntake({
       timeoutMs,
     );
   } catch (err) {
+    logServerError('api/intake', err);
     if (
       err instanceof IntakeTimeoutError ||
       (err instanceof Error && err.name === 'AbortError')

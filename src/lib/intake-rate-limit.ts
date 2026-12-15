@@ -1,3 +1,6 @@
+import { formatUtcHourKey, normalizeRateLimitIp } from './reports-schema.ts';
+import type { SupabaseStore } from './supabase-server.ts';
+
 export const INTAKE_IP_MAX_PER_HOUR = 5;
 export const INTAKE_IP_WINDOW_MS = 60 * 60 * 1_000;
 export const INTAKE_DAILY_CAP = 150;
@@ -20,68 +23,65 @@ export type IntakeRateLimitDecision =
     };
 
 export interface IntakeRateLimiterOptions {
+  store: Pick<SupabaseStore, 'incrementCounter'>;
   ipMaxPerHour?: number;
-  ipWindowMs?: number;
   dailyCap?: number;
   now?: () => number;
 }
 
 export interface IntakeRateLimiter {
-  checkAndConsume(ip: string): IntakeRateLimitDecision;
-  getSnapshot(): {
-    dayKey: string;
-    dailyCount: number;
-    trackedIpCount: number;
-  };
+  checkAndConsume(ip: string): Promise<IntakeRateLimitDecision>;
 }
 
-function formatUtcDayKey(timestampMs: number): string {
+export function formatUtcDayKey(timestampMs: number = Date.now()): string {
   return new Date(timestampMs).toISOString().slice(0, 10);
 }
 
-function normalizeIp(rawIp: string): string {
-  const trimmed = rawIp.trim();
-  return trimmed.length > 0 ? trimmed : 'unknown';
+export function buildIntakeHourlyIpKey(
+  rawIp: string,
+  nowMs: number = Date.now(),
+): string {
+  return `intake_ip:${normalizeRateLimitIp(rawIp)}:${formatUtcHourKey(nowMs)}`;
+}
+
+export function buildIntakeDailyCapKey(nowMs: number = Date.now()): string {
+  return `intake_daily:${formatUtcDayKey(nowMs)}`;
+}
+
+function secondsUntilNextUtcHour(nowMs: number): number {
+  const msIntoHour = nowMs % INTAKE_IP_WINDOW_MS;
+  const remainingMs = INTAKE_IP_WINDOW_MS - msIntoHour;
+  return Math.max(1, Math.ceil(remainingMs / 1_000));
 }
 
 export function createIntakeRateLimiter(
-  options: IntakeRateLimiterOptions = {},
+  options: IntakeRateLimiterOptions,
 ): IntakeRateLimiter {
+  const { store } = options;
   const ipMaxPerHour = options.ipMaxPerHour ?? INTAKE_IP_MAX_PER_HOUR;
-  const ipWindowMs = options.ipWindowMs ?? INTAKE_IP_WINDOW_MS;
   const dailyCap = options.dailyCap ?? INTAKE_DAILY_CAP;
   const nowFn = options.now ?? (() => Date.now());
 
-  let currentDayKey = formatUtcDayKey(nowFn());
-  let dailyCount = 0;
-  const ipTimestamps = new Map<string, number[]>();
-
-  function pruneIfDayRolled(nowMs: number) {
-    const dayKey = formatUtcDayKey(nowMs);
-    if (dayKey !== currentDayKey) {
-      currentDayKey = dayKey;
-      dailyCount = 0;
-    }
-  }
-
-  function pruneOldIpEntries(nowMs: number) {
-    const cutoff = nowMs - ipWindowMs;
-    for (const [key, timestamps] of ipTimestamps.entries()) {
-      const fresh = timestamps.filter((ts) => ts > cutoff);
-      if (fresh.length === 0) {
-        ipTimestamps.delete(key);
-      } else {
-        ipTimestamps.set(key, fresh);
-      }
-    }
-  }
-
   return {
-    checkAndConsume(rawIp: string): IntakeRateLimitDecision {
+    async checkAndConsume(rawIp: string): Promise<IntakeRateLimitDecision> {
       const nowMs = nowFn();
-      pruneIfDayRolled(nowMs);
+      const ipKey = buildIntakeHourlyIpKey(rawIp, nowMs);
+      const ipCount = await store.incrementCounter(ipKey);
 
-      if (dailyCount >= dailyCap) {
+      if (ipCount > ipMaxPerHour) {
+        return {
+          allowed: false,
+          status: 429,
+          code: 'rate_limit_ip',
+          message: `You have reached the hourly limit of ${ipMaxPerHour} AI intake requests. Please wait a bit or fill in the form manually below.`,
+          retryAfterSeconds: secondsUntilNextUtcHour(nowMs),
+        };
+      }
+
+      const dailyKey = buildIntakeDailyCapKey(nowMs);
+      const dailyCount = await store.incrementCounter(dailyKey);
+
+      if (dailyCount > dailyCap) {
         return {
           allowed: false,
           status: 429,
@@ -90,50 +90,10 @@ export function createIntakeRateLimiter(
         };
       }
 
-      const ip = normalizeIp(rawIp);
-      const cutoff = nowMs - ipWindowMs;
-      const existing = (ipTimestamps.get(ip) ?? []).filter((ts) => ts > cutoff);
-
-      if (existing.length >= ipMaxPerHour) {
-        ipTimestamps.set(ip, existing);
-        const oldestInWindow = existing[0] ?? nowMs;
-        const retryAfterSeconds = Math.max(
-          1,
-          Math.ceil((oldestInWindow + ipWindowMs - nowMs) / 1_000),
-        );
-        return {
-          allowed: false,
-          status: 429,
-          code: 'rate_limit_ip',
-          message: `You have reached the hourly limit of ${ipMaxPerHour} AI intake requests. Please wait a bit or fill in the form manually below.`,
-          retryAfterSeconds,
-        };
-      }
-
-      // Periodically keep map bounded.
-      if (ipTimestamps.size > 500) {
-        pruneOldIpEntries(nowMs);
-      }
-
-      existing.push(nowMs);
-      ipTimestamps.set(ip, existing);
-      dailyCount += 1;
-
       return {
         allowed: true,
         remainingDaily: Math.max(0, dailyCap - dailyCount),
-        remainingIpHourly: Math.max(0, ipMaxPerHour - existing.length),
-      };
-    },
-
-    getSnapshot() {
-      const nowMs = nowFn();
-      pruneIfDayRolled(nowMs);
-      pruneOldIpEntries(nowMs);
-      return {
-        dayKey: currentDayKey,
-        dailyCount,
-        trackedIpCount: ipTimestamps.size,
+        remainingIpHourly: Math.max(0, ipMaxPerHour - ipCount),
       };
     },
   };

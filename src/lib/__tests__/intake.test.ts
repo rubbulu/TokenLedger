@@ -131,16 +131,29 @@ describe('LLM intake output schema validation and fallback', () => {
   });
 });
 
+function createFakeCounterStore() {
+  const counters = new Map<string, number>();
+  return {
+    counters,
+    async incrementCounter(pKey: string): Promise<number> {
+      const next = (counters.get(pKey) ?? 0) + 1;
+      counters.set(pKey, next);
+      return next;
+    },
+  };
+}
+
 describe('intake server rate limiting, caps, length guard, and timeout handling', () => {
-  it('enforces 5 requests/hour per IP and 150 calls/day total cap', () => {
+  it('enforces 5 requests/hour per IP and 150 calls/day total cap via increment_counter', async () => {
     let nowMs = Date.UTC(2026, 11, 15, 10, 0, 0);
-    const limiter = createIntakeRateLimiter({ now: () => nowMs });
+    const store = createFakeCounterStore();
+    const limiter = createIntakeRateLimiter({ store, now: () => nowMs });
 
     for (let i = 0; i < INTAKE_IP_MAX_PER_HOUR; i += 1) {
-      expect(limiter.checkAndConsume('203.0.113.10').allowed).toBe(true);
+      expect((await limiter.checkAndConsume('203.0.113.10')).allowed).toBe(true);
     }
 
-    const sixthSameIp = limiter.checkAndConsume('203.0.113.10');
+    const sixthSameIp = await limiter.checkAndConsume('203.0.113.10');
     expect(sixthSameIp.allowed).toBe(false);
     if (!sixthSameIp.allowed) {
       expect(sixthSameIp.status).toBe(429);
@@ -149,11 +162,11 @@ describe('intake server rate limiting, caps, length guard, and timeout handling'
 
     // Consume remaining daily calls across distinct IPs until daily cap (150) hits.
     for (let i = INTAKE_IP_MAX_PER_HOUR; i < INTAKE_DAILY_CAP; i += 1) {
-      const decision = limiter.checkAndConsume(`203.0.113.${100 + i}`);
+      const decision = await limiter.checkAndConsume(`203.0.113.${100 + i}`);
       expect(decision.allowed).toBe(true);
     }
 
-    const overDailyCap = limiter.checkAndConsume('203.0.114.250');
+    const overDailyCap = await limiter.checkAndConsume('203.0.114.250');
     expect(overDailyCap.allowed).toBe(false);
     if (!overDailyCap.allowed) {
       expect(overDailyCap.status).toBe(429);
@@ -161,13 +174,17 @@ describe('intake server rate limiting, caps, length guard, and timeout handling'
       expect(overDailyCap.message).toBe(DAILY_CAP_REACHED_MESSAGE);
     }
 
+    expect(store.counters.get('intake_ip:203.0.113.10:2026-12-15T10')).toBe(6);
+    expect(store.counters.get('intake_daily:2026-12-15')).toBe(151);
+
     // Next UTC day resets daily cap.
     nowMs = Date.UTC(2026, 11, 16, 0, 1, 0);
-    expect(limiter.checkAndConsume('203.0.114.250').allowed).toBe(true);
+    expect((await limiter.checkAndConsume('203.0.114.250')).allowed).toBe(true);
   });
 
   it('enforces max description length, missing key fallback, 10s timeout, and model config', async () => {
-    const limiter = createIntakeRateLimiter();
+    const store = createFakeCounterStore();
+    const limiter = createIntakeRateLimiter({ store });
 
     const tooLong = await executeIntake({
       body: { description: 'a'.repeat(INTAKE_MAX_DESCRIPTION_CHARS + 1) },

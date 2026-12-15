@@ -9,6 +9,7 @@ import {
   SaveReportRequestSchema,
   buildHourlyCounterKey,
 } from './reports-schema.ts';
+import { logServerError } from './server-error-log.ts';
 import {
   type EmailSender,
   type SupabaseStore,
@@ -109,7 +110,7 @@ export type SaveReportHttpResult =
       };
     }
   | {
-      status: 400 | 429 | 502 | 503;
+      status: 400 | 429 | 500 | 503;
       body: {
         error: string;
         code: string;
@@ -199,9 +200,10 @@ export async function executeSaveReport(params: {
         reportPath: `/r/${id}`,
       },
     };
-  } catch {
+  } catch (err) {
+    logServerError('api/save-report', err);
     return {
-      status: 502,
+      status: 500,
       body: {
         error: 'Could not save your report right now. Please try again shortly.',
         code: 'storage_error',
@@ -219,7 +221,7 @@ export type GetReportHttpResult =
       };
     }
   | {
-      status: 400 | 404 | 502 | 503;
+      status: 400 | 404 | 500 | 503;
       body: {
         error: string;
         code: string;
@@ -292,9 +294,10 @@ export async function executeGetReport(params: {
         report,
       },
     };
-  } catch {
+  } catch (err) {
+    logServerError('api/reports', err);
     return {
-      status: 502,
+      status: 500,
       body: {
         error: 'Could not load the saved report right now.',
         code: 'storage_error',
@@ -315,7 +318,7 @@ export type SubmitLeadHttpResult =
       };
     }
   | {
-      status: 400 | 429 | 502 | 503;
+      status: 400 | 429 | 500 | 503;
       body: {
         error: string;
         code: string;
@@ -427,7 +430,8 @@ export async function executeSubmitLead(params: {
           company: data.company || undefined,
         });
         emailSent = true;
-      } catch {
+      } catch (err) {
+        logServerError('api/lead:resend', err);
         emailSent = false;
       }
     }
@@ -442,9 +446,10 @@ export async function executeSubmitLead(params: {
         message: LEAD_SAVED_EMAIL_NOTICE,
       },
     };
-  } catch {
+  } catch (err) {
+    logServerError('api/lead', err);
     return {
-      status: 502,
+      status: 500,
       body: {
         error: 'Could not save your request right now. Please try again shortly.',
         code: 'storage_error',

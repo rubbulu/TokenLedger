@@ -4,8 +4,6 @@ import fs from 'node:fs';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createIntakeRateLimiter } from './src/lib/intake-rate-limit.ts';
-import { executeIntake } from './src/lib/intake-server.ts';
 
 let nodeTsHooksRegistered = false;
 
@@ -83,24 +81,16 @@ async function ensureNodeTsResolution() {
   });
 }
 
-function getStorageEnv() {
-  return {
-    supabaseUrl: process.env.SUPABASE_URL,
-    supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-    resendApiKey: process.env.RESEND_API_KEY,
-    resendFromEmail: process.env.RESEND_FROM_EMAIL,
-    appUrl: process.env.APP_URL,
-    vercelUrl: process.env.VERCEL_URL,
-  };
-}
-
 export async function createServerApp() {
   await ensureNodeTsResolution();
-  const { executeGetReport, executeSaveReport, executeSubmitLead } =
-    await import('./src/lib/reports-server.ts');
+  const {
+    handleGetReportRequest,
+    handleIntakeRequest,
+    handleSaveReportRequest,
+    handleSubmitLeadRequest,
+  } = await import('./src/lib/http-helpers.ts');
 
   const app = express();
-  const intakeLimiter = createIntakeRateLimiter();
 
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
@@ -120,50 +110,19 @@ export async function createServerApp() {
   );
 
   app.post('/api/intake', async (req: Request, res: Response) => {
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const result = await executeIntake({
-      body: req.body,
-      clientIp,
-      apiKey: process.env.GEMINI_API_KEY,
-      limiter: intakeLimiter,
-    });
-
-    if (result.status !== 200 && result.headers) {
-      for (const [headerName, headerValue] of Object.entries(result.headers)) {
-        res.setHeader(headerName, headerValue);
-      }
-    }
-
-    res.status(result.status).json(result.body);
+    await handleIntakeRequest(req, res);
   });
 
   app.post('/api/save-report', async (req: Request, res: Response) => {
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const result = await executeSaveReport({
-      body: req.body,
-      clientIp,
-      env: getStorageEnv(),
-    });
-    res.status(result.status).json(result.body);
+    await handleSaveReportRequest(req, res);
   });
 
   app.get('/api/reports/:id', async (req: Request, res: Response) => {
-    const reportId = typeof req.params.id === 'string' ? req.params.id : '';
-    const result = await executeGetReport({
-      id: reportId,
-      env: getStorageEnv(),
-    });
-    res.status(result.status).json(result.body);
+    await handleGetReportRequest(req, res);
   });
 
   app.post('/api/lead', async (req: Request, res: Response) => {
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const result = await executeSubmitLead({
-      body: req.body,
-      clientIp,
-      env: getStorageEnv(),
-    });
-    res.status(result.status).json(result.body);
+    await handleSubmitLeadRequest(req, res);
   });
 
   if (process.env.NODE_ENV !== 'production') {
