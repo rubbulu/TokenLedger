@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ReportSharePanel } from './components/ReportSharePanel';
 import { SavingsCallouts } from './components/SavingsCallouts';
 import { SavingsOverview } from './components/SavingsOverview';
 import { WorkloadForm } from './components/WorkloadForm';
@@ -31,6 +32,11 @@ import {
   saveWorkloadFormStateToStorage,
 } from './lib/workload-storage';
 
+function extractReportIdFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/r\/([A-Za-z0-9]{10})\/?$/);
+  return match ? match[1] : null;
+}
+
 export default function App() {
   const [formState, setFormState] = useState<WorkloadFormState>(() =>
     loadWorkloadFormStateFromStorage(),
@@ -38,6 +44,13 @@ export default function App() {
   const [savingsReport, setSavingsReport] = useState<WorkloadSavingsReport | null>(
     null,
   );
+  const [savedReportId, setSavedReportId] = useState<string | null>(null);
+  const [sharedReportLoading, setSharedReportLoading] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? Boolean(extractReportIdFromPath(window.location.pathname))
+      : false,
+  );
+  const [sharedReportError, setSharedReportError] = useState<string | null>(null);
   const [inferredByLineId, setInferredByLineId] = useState<
     Record<string, InferredFieldFlags>
   >({});
@@ -48,6 +61,66 @@ export default function App() {
   useEffect(() => {
     saveWorkloadFormStateToStorage(formState);
   }, [formState]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const loadRouteReport = async (pathname: string) => {
+      const routeId = extractReportIdFromPath(pathname);
+      if (!routeId) {
+        return;
+      }
+
+      setSharedReportLoading(true);
+      setSharedReportError(null);
+      try {
+        const response = await fetch(`/api/reports/${encodeURIComponent(routeId)}`);
+        const payload = (await response.json().catch(() => null)) as
+          | { id?: string; report?: WorkloadSavingsReport; error?: string }
+          | null;
+
+        if (!response.ok || !payload?.report) {
+          setSharedReportError(
+            payload?.error ?? 'That saved report could not be found.',
+          );
+          return;
+        }
+
+        const loadedReport = payload.report;
+        setFormState({
+          version: 1,
+          lines: loadedReport.input.lines.map((line) => ({
+            id: line.id,
+            name: line.name,
+            currentModelId: line.currentModelId,
+            requestsPerMonth: String(line.requestsPerMonth),
+            avgInputTokens: String(line.avgInputTokens),
+            avgOutputTokens: String(line.avgOutputTokens),
+            taskType: line.taskType,
+            qualityRequirement: line.qualityRequirement,
+            repeatedPrefixPct: line.repeatedPrefixPct,
+            batchablePct: line.batchablePct,
+          })),
+        });
+        setInferredByLineId({});
+        setSavingsReport(loadedReport);
+        setSavedReportId(payload.id ?? routeId);
+      } catch {
+        setSharedReportError('Could not load that saved report right now.');
+      } finally {
+        setSharedReportLoading(false);
+      }
+    };
+
+    void loadRouteReport(window.location.pathname);
+    const onPopState = () => {
+      void loadRouteReport(window.location.pathname);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const validation = useMemo(
     () => validateWorkloadForm(formState),
@@ -167,6 +240,14 @@ export default function App() {
     setInferredByLineId({});
     setFormState(createDefaultWorkloadFormState());
     setSavingsReport(null);
+    setSavedReportId(null);
+    setSharedReportError(null);
+    if (
+      typeof window !== 'undefined' &&
+      extractReportIdFromPath(window.location.pathname)
+    ) {
+      window.history.pushState(null, '', '/');
+    }
   };
 
   const handleApplyExtractedLines = (
@@ -181,6 +262,7 @@ export default function App() {
     setInferredByLineId(nextInferredByLineId);
     // Do not calculate anything until the user clicks Calculate savings.
     setSavingsReport(null);
+    setSavedReportId(null);
   };
 
   const handleCalculateSavings = () => {
@@ -195,7 +277,50 @@ export default function App() {
     setSubmitAttemptError(null);
     const nextReport = calculateWorkloadSavings(currentValidation.workload);
     setSavingsReport(nextReport);
+    setSavedReportId(null);
+    setSharedReportError(null);
   };
+
+  const handleEnsureReportSaved = useCallback(async (): Promise<string> => {
+    if (!savingsReport) {
+      throw new Error('Calculate savings before saving or emailing a report.');
+    }
+    if (savedReportId && !isReportStale) {
+      return savedReportId;
+    }
+
+    const response = await fetch('/api/save-report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: savingsReport.input }),
+    });
+
+    let payload: unknown = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      const errMsg =
+        payload &&
+        typeof payload === 'object' &&
+        'error' in payload &&
+        typeof (payload as { error?: unknown }).error === 'string'
+          ? (payload as { error: string }).error
+          : 'Could not save report right now.';
+      throw new Error(errMsg);
+    }
+
+    const data = payload as { id?: string };
+    if (!data.id) {
+      throw new Error('Server did not return a report ID.');
+    }
+
+    setSavedReportId(data.id);
+    return data.id;
+  }, [isReportStale, savedReportId, savingsReport]);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
@@ -280,6 +405,31 @@ export default function App() {
           aria-labelledby="savings-totals-heading"
           className="max-w-[1200px] mx-auto px-4 sm:px-6 pb-14"
         >
+          {sharedReportLoading && (
+            <div
+              role="status"
+              className="mb-6 bg-white border border-slate-200 rounded-xl px-5 py-4 text-sm text-slate-700"
+            >
+              Loading saved report…
+            </div>
+          )}
+
+          {sharedReportError && (
+            <div
+              role="alert"
+              className="mb-6 bg-red-50 border border-red-300 rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-red-800"
+            >
+              <span>{sharedReportError}</span>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="text-sm font-semibold text-red-900 underline self-start sm:self-auto"
+              >
+                Start fresh
+              </button>
+            </div>
+          )}
+
           {savingsReport ? (
             <div className="space-y-6">
               <SavingsOverview
@@ -288,7 +438,16 @@ export default function App() {
                 onRecalculate={handleCalculateSavings}
               />
 
-              <SavingsCallouts report={savingsReport} />
+              <ReportSharePanel
+                savedReportId={isReportStale ? null : savedReportId}
+                onEnsureReportSaved={handleEnsureReportSaved}
+              />
+
+              <SavingsCallouts
+                report={savingsReport}
+                savedReportId={isReportStale ? null : savedReportId}
+                onEnsureReportSaved={handleEnsureReportSaved}
+              />
 
               <WorkloadLineResults lineResults={savingsReport.lineResults} />
             </div>

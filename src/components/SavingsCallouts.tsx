@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, CheckCircle2, Layers } from 'lucide-react';
+import { AlertCircle, Bell, CheckCircle2, Layers } from 'lucide-react';
 import { formatCurrency } from '../lib/format';
 import {
   PriceDropAlertEmailSchema,
@@ -9,27 +9,103 @@ import type { WorkloadSavingsReport } from '../lib/workload-savings';
 
 interface SavingsCalloutsProps {
   report: WorkloadSavingsReport;
+  savedReportId?: string | null;
+  onEnsureReportSaved?: () => Promise<string>;
 }
 
-export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({ report }) => {
+export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({
+  report,
+  savedReportId = null,
+  onEnsureReportSaved,
+}) => {
   const state = useMemo(() => getSavingsCalloutState(report), [report]);
   const [email, setEmail] = useState('');
+  const [website, setWebsite] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [alertOutcome, setAlertOutcome] = useState<{
+    email: string;
+    emailSent: boolean;
+    message: string;
+    reportPath: string | null;
+  } | null>(null);
 
   if (!state.showMeterlinePanel && !state.isAlreadyEfficient) {
     return null;
   }
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const parsed = PriceDropAlertEmailSchema.safeParse(email);
     if (!parsed.success) {
-      setEmailError(parsed.error.issues[0]?.message ?? 'Enter a valid email address.');
+      setEmailError(
+        parsed.error.issues[0]?.message ?? 'Enter a valid email address.',
+      );
       return;
     }
+
     setEmailError(null);
-    setSubmittedEmail(parsed.data);
+    setIsSubmitting(true);
+
+    try {
+      let reportId = savedReportId;
+      if (!reportId && onEnsureReportSaved) {
+        reportId = await onEnsureReportSaved();
+      }
+
+      const response = await fetch('/api/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reportId,
+          email: parsed.data,
+          kind: 'price_alert',
+          website,
+        }),
+      });
+
+      let payload: unknown = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok) {
+        const errMsg =
+          payload &&
+          typeof payload === 'object' &&
+          'error' in payload &&
+          typeof (payload as { error?: unknown }).error === 'string'
+            ? (payload as { error: string }).error
+            : 'Could not save your price-drop alert right now.';
+        setEmailError(errMsg);
+        return;
+      }
+
+      const data = payload as {
+        emailSent?: boolean;
+        message?: string;
+        reportPath?: string | null;
+      };
+
+      setAlertOutcome({
+        email: parsed.data,
+        emailSent: Boolean(data.emailSent),
+        message:
+          data.message ??
+          `Price-drop alerts saved for ${parsed.data}.`,
+        reportPath: data.reportPath ?? (reportId ? `/r/${reportId}` : null),
+      });
+    } catch (err) {
+      setEmailError(
+        err instanceof Error
+          ? err.message
+          : 'Could not reach the server right now. Please try again.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const stackSummary = state.watchedModels
@@ -124,19 +200,42 @@ export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({ report }) => {
               Watching: {stackSummary}
             </p>
 
-            {submittedEmail ? (
+            {alertOutcome ? (
               <div
                 role="status"
-                className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3 text-xs text-slate-800"
+                className={`mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${
+                  alertOutcome.emailSent
+                    ? 'bg-slate-50 border-slate-200 text-slate-800'
+                    : 'bg-amber-50 border-amber-300 text-amber-950'
+                }`}
               >
-                <span>
-                  Alert preference noted for{' '}
-                  <strong className="font-semibold text-slate-900">{submittedEmail}</strong>.{' '}
-                  This is a UI preview only—no backend email alerts are connected yet.
-                </span>
+                <div className="flex items-start gap-2">
+                  {alertOutcome.emailSent ? (
+                    <CheckCircle2
+                      className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <AlertCircle
+                      className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>
+                    {alertOutcome.message}{' '}
+                    {alertOutcome.reportPath && (
+                      <a
+                        href={alertOutcome.reportPath}
+                        className="font-semibold text-blue-700 hover:underline"
+                      >
+                        View saved report ({alertOutcome.reportPath})
+                      </a>
+                    )}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setSubmittedEmail(null)}
+                  onClick={() => setAlertOutcome(null)}
                   className="text-xs font-semibold text-blue-700 hover:underline self-start sm:self-auto whitespace-nowrap shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                 >
                   Change email
@@ -148,6 +247,19 @@ export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({ report }) => {
                 noValidate
                 className="mt-3 flex flex-col sm:flex-row sm:items-start gap-3 max-w-xl"
               >
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="price-drop-website">Website</label>
+                  <input
+                    id="price-drop-website"
+                    name="website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={website}
+                    onChange={(e) => setWebsite(e.target.value)}
+                  />
+                </div>
+
                 <div className="flex-1 min-w-0">
                   <label
                     htmlFor="price-drop-email"
@@ -158,6 +270,7 @@ export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({ report }) => {
                   <input
                     id="price-drop-email"
                     type="email"
+                    maxLength={254}
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
@@ -175,7 +288,7 @@ export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({ report }) => {
                     }`}
                   />
                   <p id="price-drop-email-help" className="mt-1 text-xs text-slate-600">
-                    UI preview only—no backend delivery configured yet.
+                    Saves your stack alert and emails a link to your report.
                   </p>
                   {emailError && (
                     <p
@@ -190,9 +303,10 @@ export const SavingsCallouts: React.FC<SavingsCalloutsProps> = ({ report }) => {
 
                 <button
                   type="submit"
-                  className="sm:mt-5 inline-flex items-center justify-center min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                  disabled={isSubmitting}
+                  className="sm:mt-5 inline-flex items-center justify-center min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                 >
-                  Notify me
+                  {isSubmitting ? 'Saving…' : 'Notify me'}
                 </button>
               </form>
             )}
