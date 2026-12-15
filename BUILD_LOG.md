@@ -71,3 +71,19 @@
 - Supabase database, lead form, email, rate limits and the daily spend cap.
 - AI plain-English intake with schema validation, a manual fallback, and at least 2 tests on validating its output.
 - Draft GTM.md, UNIT_ECONOMICS.md, METRICS.md and LANDING_COPY.md in small pieces.
+
+## Day 5 — 2026-12-15
+**Hours worked:** 3
+**Shipped today:**
+- Built the plain-English intake: a Gemini call behind a server route, validated with a zod schema, with inferred fields marked, a manual-form fallback, a 10-second timeout, input length limit and a daily call cap. Added tests for schema validation and failure cases.
+- Added report saving, lead capture and a transactional email through Resend, with rate limits stored in Supabase. Tests now total 56.
+- Created the Supabase project and tables (reports, leads, usage counters).
+**Learned:**
+- AI Studio built an Express server, which Vercel does not run, so /api routes returned 404 on the deployed site. I added Vercel serverless functions in a root api/ folder that call the same shared logic.
+- Resend's test sender only delivers to the account owner's address, so the report link is also shown on screen.
+**Stuck on:**
+- The deployed API routes return 500 FUNCTION_INVOCATION_FAILED, so saving a report and sending email do not work on the live site yet. I am reading the Vercel runtime logs to find the cause.
+- Customer conversations: [update with real numbers].
+**Tomorrow:**
+- Fix the 500 error, then build the shareable report page and preview image.
+- Write the remaining docs and submit.
