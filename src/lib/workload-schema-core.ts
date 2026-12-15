@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { getCatalogModelById } from '../data/pricing.ts';
-import type { LeverTaskType, QualityRequirement } from './levers/types.ts';
+import { getCatalogModelById } from '../data/pricing';
+import type { LeverTaskType, QualityRequirement } from './levers/types';
 
 export const MIN_WORKLOAD_LINES = 1;
 export const MAX_WORKLOAD_LINES = 10;

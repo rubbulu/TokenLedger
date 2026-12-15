@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import intakeHandler from '../../../api/intake';
-import leadHandler from '../../../api/lead';
-import getReportHandler from '../../../api/reports/[id]';
-import saveReportHandler from '../../../api/save-report';
+import intakeHandler from '../../../api-src/intake';
+import leadHandler from '../../../api-src/lead';
+import getReportHandler from '../../../api-src/reports/[id]';
+import saveReportHandler from '../../../api-src/save-report';
 import {
   type HttpLikeRequest,
   extractClientIp,

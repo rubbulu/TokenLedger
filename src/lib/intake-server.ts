@@ -1,28 +1,28 @@
 import { GoogleGenAI } from '@google/genai';
-import { PRICING_CATALOG } from '../data/pricing.ts';
+import { PRICING_CATALOG } from '../data/pricing';
 import {
   INTAKE_MAX_OUTPUT_TOKENS,
   INTAKE_PROMPT_MODEL,
   INTAKE_SYSTEM_INSTRUCTION,
   INTAKE_TIMEOUT_MS,
   buildIntakePromptInput,
-} from '../prompts/intake-prompt.ts';
+} from '../prompts/intake-prompt';
 import {
   type IntakeRateLimiter,
   createIntakeRateLimiter,
-} from './intake-rate-limit.ts';
+} from './intake-rate-limit';
 import {
   INTAKE_RESPONSE_JSON_SCHEMA,
   IntakeRequestSchema,
   type IntakeWorkloadLine,
   parseIntakeModelOutput,
-} from './intake-schema.ts';
-import { logServerError } from './server-error-log.ts';
+} from './intake-schema';
+import { logServerError } from './server-error-log';
 import {
   type SupabaseStore,
   createSupabaseStore,
   isConfiguredSecret,
-} from './supabase-server.ts';
+} from './supabase-server';
 
 export interface IntakeInteractionClient {
   extractJson(params: {

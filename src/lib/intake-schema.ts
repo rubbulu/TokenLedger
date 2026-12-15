@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { PRICING_CATALOG } from '../data/pricing.ts';
+import { PRICING_CATALOG } from '../data/pricing';
 import {
   MAX_WORKLOAD_LINES,
   MIN_WORKLOAD_LINES,
   WorkloadLineSchema,
   type WorkloadLineDraft,
   type WorkloadLineField,
-} from './workload-schema-core.ts';
+} from './workload-schema-core';
 
 export const INTAKE_MAX_DESCRIPTION_CHARS = 1_000;
 

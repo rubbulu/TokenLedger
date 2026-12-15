@@ -31,6 +31,7 @@ async function ensureNodeTsResolution() {
   }
 
   const projectSrcRoot = path.resolve(import.meta.dirname, 'src') + path.sep;
+  const serverFilePath = path.resolve(import.meta.dirname, 'server.ts');
 
   registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -40,7 +41,10 @@ async function ensureNodeTsResolution() {
         context.parentURL?.startsWith('file:')
       ) {
         const parentPath = fileURLToPath(context.parentURL);
-        if (parentPath.startsWith(projectSrcRoot)) {
+        if (
+          parentPath === serverFilePath ||
+          parentPath.startsWith(projectSrcRoot)
+        ) {
           const parentDir = path.dirname(parentPath);
           const asTsFile = path.resolve(parentDir, `${specifier}.ts`);
           if (fs.existsSync(asTsFile)) {
@@ -88,7 +92,7 @@ export async function createServerApp() {
     handleIntakeRequest,
     handleSaveReportRequest,
     handleSubmitLeadRequest,
-  } = await import('./src/lib/http-helpers.ts');
+  } = await import('./src/lib/http-helpers');
 
   const app = express();
 

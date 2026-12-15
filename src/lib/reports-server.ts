@@ -8,8 +8,8 @@ import {
   SAVE_REPORT_IP_MAX_PER_HOUR,
   SaveReportRequestSchema,
   buildHourlyCounterKey,
-} from './reports-schema.ts';
-import { logServerError } from './server-error-log.ts';
+} from './reports-schema';
+import { logServerError } from './server-error-log';
 import {
   type EmailSender,
   type SupabaseStore,
@@ -17,9 +17,9 @@ import {
   createSupabaseStore,
   isConfiguredSecret,
   resolveResendFromEmail,
-} from './supabase-server.ts';
-import { calculateWorkloadSavings, type WorkloadSavingsReport } from './workload-savings.ts';
-import type { ValidatedMultiLineWorkload } from './workload-schema-core.ts';
+} from './supabase-server';
+import { calculateWorkloadSavings, type WorkloadSavingsReport } from './workload-savings';
+import type { ValidatedMultiLineWorkload } from './workload-schema-core';
 
 const REPORT_ID_ALPHABET =
   '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';

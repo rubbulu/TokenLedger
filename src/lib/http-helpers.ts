@@ -1,11 +1,11 @@
-import { executeIntake } from './intake-server.ts';
+import { executeIntake } from './intake-server';
 import {
   type ServerStorageEnv,
   executeGetReport,
   executeSaveReport,
   executeSubmitLead,
-} from './reports-server.ts';
-import { logServerError } from './server-error-log.ts';
+} from './reports-server';
+import { logServerError } from './server-error-log';
 
 export interface HttpLikeRequest {
   method?: string;

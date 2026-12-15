@@ -1,5 +1,5 @@
-import { formatUtcHourKey, normalizeRateLimitIp } from './reports-schema.ts';
-import type { SupabaseStore } from './supabase-server.ts';
+import { formatUtcHourKey, normalizeRateLimitIp } from './reports-schema';
+import type { SupabaseStore } from './supabase-server';
 
 export const INTAKE_IP_MAX_PER_HOUR = 5;
 export const INTAKE_IP_WINDOW_MS = 60 * 60 * 1_000;

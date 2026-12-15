@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MultiLineWorkloadSchema } from './workload-schema-core.ts';
+import { MultiLineWorkloadSchema } from './workload-schema-core';
 
 export const REPORT_ID_LENGTH = 10;
 export const REPORT_ID_REGEX = /^[A-Za-z0-9]{10}$/;
