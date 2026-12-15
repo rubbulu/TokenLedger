@@ -1,12 +1,12 @@
-import { ModelPricingEntry, PRICING_CATALOG } from '../../data/pricing';
-import { calculateLineModelCost, requireCatalogModel } from './helpers';
-import { getAllowedTiers, tierFor } from './tiers';
+import { ModelPricingEntry, PRICING_CATALOG } from '../../data/pricing.ts';
+import { calculateLineModelCost, requireCatalogModel } from './helpers.ts';
+import { getAllowedTiers, tierFor } from './tiers.ts';
 import type {
   CapabilityTier,
   DowngradeLeverResult,
   DowngradeOption,
   WorkloadLineInput,
-} from './types';
+} from './types.ts';
 
 function buildTradeOffSentence(
   currentModel: ModelPricingEntry,

@@ -6,7 +6,7 @@ import {
   PRICING_CHECKED_ON,
   PricingProvider,
   getCatalogModelById,
-} from '../data/pricing';
+} from '../data/pricing.ts';
 
 export type { CatalogTier, ModelPricingEntry as ModelPricing, PricingProvider };
 

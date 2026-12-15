@@ -1,11 +1,11 @@
-import { resolveEffectiveRates } from '../pricing';
-import { requireCatalogModel } from './helpers';
+import { resolveEffectiveRates } from '../pricing.ts';
+import { requireCatalogModel } from './helpers.ts';
 import type {
   BatchLeverResult,
   CachingLeverResult,
   RoutingLeverResult,
   WorkloadLineInput,
-} from './types';
+} from './types.ts';
 
 export function evaluateBatchLever(
   line: WorkloadLineInput,

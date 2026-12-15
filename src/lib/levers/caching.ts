@@ -1,10 +1,10 @@
-import { resolveEffectiveRates } from '../pricing';
-import { requireCatalogModel } from './helpers';
+import { resolveEffectiveRates } from '../pricing.ts';
+import { requireCatalogModel } from './helpers.ts';
 import type {
   CachingLeverResult,
   RoutingLeverResult,
   WorkloadLineInput,
-} from './types';
+} from './types.ts';
 
 // Assumption: A cache write is charged only when the cache window expires and the
 // repeated prefix is refreshed (~24 times per day across 30 days = 720 writes per

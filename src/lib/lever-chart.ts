@@ -1,6 +1,6 @@
-import { formatCurrency } from './format';
-import type { LeverName } from './levers/types';
-import type { WorkloadSavingsTotals } from './workload-savings';
+import { formatCurrency } from './format.ts';
+import type { LeverName } from './levers/types.ts';
+import type { WorkloadSavingsTotals } from './workload-savings.ts';
 
 export interface LeverContributionItem {
   key: LeverName;

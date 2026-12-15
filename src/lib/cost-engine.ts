@@ -5,8 +5,8 @@ import {
   TIER_LABELS,
   getModelById,
   resolveEffectiveRates,
-} from './pricing';
-import { WorkloadFormInput, WorkloadInput, WorkloadInputSchema } from './schema';
+} from './pricing.ts';
+import { WorkloadFormInput, WorkloadInput, WorkloadInputSchema } from './schema.ts';
 
 export interface ModelCostBreakdown {
   model: ModelPricing;

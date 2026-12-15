@@ -1,4 +1,4 @@
-import type { WorkloadLineInput } from './levers/types';
+import type { WorkloadLineInput } from './levers/types.ts';
 import {
   MAX_WORKLOAD_LINES,
   MIN_WORKLOAD_LINES,
@@ -6,7 +6,7 @@ import {
   type ValidatedWorkloadLine,
   type WorkloadFormState,
   type WorkloadLineDraft,
-} from './schema';
+} from './schema.ts';
 
 export const WORKLOAD_STORAGE_KEY = 'tokenledger.workload_lines.v1';
 

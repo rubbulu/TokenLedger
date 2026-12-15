@@ -1,4 +1,4 @@
-import type { PricingProvider } from '../../data/pricing';
+import type { PricingProvider } from '../../data/pricing.ts';
 
 export type LeverTaskType =
   | 'chat'

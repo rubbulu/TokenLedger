@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { getCatalogModelById } from '../data/pricing';
-import type { WorkloadSavingsReport } from './workload-savings';
+import { getCatalogModelById } from '../data/pricing.ts';
+import type { WorkloadSavingsReport } from './workload-savings.ts';
 
 export const METERLINE_PANEL_THRESHOLD_USD = 1_000;
 export const LOW_SAVINGS_THRESHOLD_USD = 50;

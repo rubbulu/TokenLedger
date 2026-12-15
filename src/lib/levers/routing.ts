@@ -1,11 +1,11 @@
-import { ModelPricingEntry, PRICING_CATALOG } from '../../data/pricing';
-import { calculateLineModelCost, requireCatalogModel } from './helpers';
+import { ModelPricingEntry, PRICING_CATALOG } from '../../data/pricing.ts';
+import { calculateLineModelCost, requireCatalogModel } from './helpers.ts';
 import type {
   DowngradeLeverResult,
   LeverTaskType,
   RoutingLeverResult,
   WorkloadLineInput,
-} from './types';
+} from './types.ts';
 
 // NOTE: These per-task routing splits represent the assumed share of easy requests
 // that can be routed to the smallest model of the same provider. These are

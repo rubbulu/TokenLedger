@@ -1,4 +1,4 @@
-import type { MeterlineLeverResult } from './types';
+import type { MeterlineLeverResult } from './types.ts';
 
 export const METERLINE_DISCOUNT = 0.2;
 

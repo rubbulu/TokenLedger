@@ -1,10 +1,10 @@
-import { optimizeWorkloadLine } from './levers';
-import type { LeverEngineResult } from './levers/types';
+import { optimizeWorkloadLine } from './levers/index.ts';
+import type { LeverEngineResult } from './levers/types.ts';
 import {
   MultiLineWorkloadSchema,
   type ValidatedMultiLineWorkload,
-} from './schema';
-import { toLeverEngineLineInput } from './workload-storage';
+} from './schema.ts';
+import { toLeverEngineLineInput } from './workload-storage.ts';
 
 export interface WorkloadLineSavingsResult {
   lineId: string;

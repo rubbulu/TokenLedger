@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TaskType, getModelById } from './pricing';
+import { TaskType, getModelById } from './pricing.ts';
 import {
   LEVER_TASK_TYPE_OPTIONS,
   LeverTaskTypeSchema,
@@ -14,7 +14,7 @@ import {
   type WorkloadLineDraft,
   type WorkloadLineField,
   type WorkloadLineFieldErrors,
-} from './workload-schema-core';
+} from './workload-schema-core.ts';
 
 export {
   LEVER_TASK_TYPE_OPTIONS,
@@ -45,7 +45,7 @@ export {
   type IntakeValidationErrorCode,
   type IntakeValidationResult,
   type IntakeWorkloadLine,
-} from './intake-schema';
+} from './intake-schema.ts';
 
 export const WorkloadInputSchema = z.object({
   workloadName: z

@@ -1,10 +1,10 @@
-import { BENCHMARKS } from '../../data/benchmarks';
+import { BENCHMARKS } from '../../data/benchmarks.ts';
 import type {
   CapabilityTier,
   LeverTaskType,
   QualityRequirement,
   TierPlacement,
-} from './types';
+} from './types.ts';
 
 export const BENCHMARK_TIER_THRESHOLDS = {
   frontier: 59,

@@ -1,7 +1,7 @@
-import { ModelPricingEntry, PRICING_CATALOG } from '../../data/pricing';
-import { ModelCostBreakdown, calculateModelCost } from '../cost-engine';
-import { TaskType } from '../pricing';
-import type { LeverTaskType, WorkloadLineInput } from './types';
+import { ModelPricingEntry, PRICING_CATALOG } from '../../data/pricing.ts';
+import { ModelCostBreakdown, calculateModelCost } from '../cost-engine.ts';
+import { TaskType } from '../pricing.ts';
+import type { LeverTaskType, WorkloadLineInput } from './types.ts';
 
 const LEVER_TO_PRICING_TASK: Record<LeverTaskType, TaskType> = {
   chat: TaskType.SupportChat,

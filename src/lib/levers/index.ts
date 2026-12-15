@@ -1,27 +1,27 @@
-import { evaluateBatchLever } from './batch';
-import { evaluateCachingLever } from './caching';
-import { evaluateDowngradeLever } from './downgrade';
-import { METERLINE_DISCOUNT, evaluateMeterlineLever } from './meterline';
-import { evaluateRoutingLever } from './routing';
+import { evaluateBatchLever } from './batch.ts';
+import { evaluateCachingLever } from './caching.ts';
+import { evaluateDowngradeLever } from './downgrade.ts';
+import { METERLINE_DISCOUNT, evaluateMeterlineLever } from './meterline.ts';
+import { evaluateRoutingLever } from './routing.ts';
 import type {
   LeverBreakdownItem,
   LeverEngineResult,
   WorkloadLineInput,
-} from './types';
+} from './types.ts';
 
-export { evaluateDowngradeLever } from './downgrade';
+export { evaluateDowngradeLever } from './downgrade.ts';
 export {
   BENCHMARK_TIER_THRESHOLDS,
   CLASSIFICATION_ALLOWS_BASIC,
   getAllowedTiers,
   scoreToTier,
   tierFor,
-} from './tiers';
-export { ROUTING_SPLIT, evaluateRoutingLever } from './routing';
-export { CACHE_WRITES_PER_PREFIX_PER_MONTH, evaluateCachingLever } from './caching';
-export { evaluateBatchLever } from './batch';
-export { METERLINE_DISCOUNT, evaluateMeterlineLever } from './meterline';
-export * from './types';
+} from './tiers.ts';
+export { ROUTING_SPLIT, evaluateRoutingLever } from './routing.ts';
+export { CACHE_WRITES_PER_PREFIX_PER_MONTH, evaluateCachingLever } from './caching.ts';
+export { evaluateBatchLever } from './batch.ts';
+export { METERLINE_DISCOUNT, evaluateMeterlineLever } from './meterline.ts';
+export * from './types.ts';
 
 export const ALREADY_EFFICIENT_THRESHOLD_USD = 50;
 

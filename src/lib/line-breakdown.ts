@@ -1,12 +1,12 @@
-import { BENCHMARKS } from '../data/benchmarks';
-import { getCatalogModelById } from '../data/pricing';
-import { formatCurrency } from './format';
-import { tierFor } from './levers';
+import { BENCHMARKS } from '../data/benchmarks.ts';
+import { getCatalogModelById } from '../data/pricing.ts';
+import { formatCurrency } from './format.ts';
+import { tierFor } from './levers/index.ts';
 import type {
   CapabilityTier,
   DowngradeOption,
   LeverEngineResult,
-} from './levers/types';
+} from './levers/types.ts';
 
 export const JUDGMENT_WARNING_NOTE =
   'Not independently benchmarked; test on your own data before switching.';
