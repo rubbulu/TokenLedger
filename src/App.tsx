@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { SavingsCallouts } from './components/SavingsCallouts';
 import { SavingsOverview } from './components/SavingsOverview';
 import { WorkloadForm } from './components/WorkloadForm';
+import { WorkloadIntake } from './components/WorkloadIntake';
 import { WorkloadLineResults } from './components/WorkloadLineResults';
 import { formatPer1MRate } from './lib/format';
 import {
@@ -9,6 +10,7 @@ import {
   PRICING_SNAPSHOT_DATE,
 } from './lib/pricing';
 import {
+  type InferredFieldFlags,
   MAX_WORKLOAD_LINES,
   MIN_WORKLOAD_LINES,
   type WorkloadFormState,
@@ -36,6 +38,9 @@ export default function App() {
   const [savingsReport, setSavingsReport] = useState<WorkloadSavingsReport | null>(
     null,
   );
+  const [inferredByLineId, setInferredByLineId] = useState<
+    Record<string, InferredFieldFlags>
+  >({});
   const [submitAttemptError, setSubmitAttemptError] = useState<string | null>(
     null,
   );
@@ -75,6 +80,18 @@ export default function App() {
     value: WorkloadLineDraft[K],
   ) => {
     setSubmitAttemptError(null);
+    setInferredByLineId((prev) => {
+      if (!prev[lineId]?.[field]) {
+        return prev;
+      }
+      return {
+        ...prev,
+        [lineId]: {
+          ...prev[lineId],
+          [field]: false,
+        },
+      };
+    });
     setFormState((prev) => ({
       ...prev,
       lines: prev.lines.map((line) =>
@@ -120,6 +137,14 @@ export default function App() {
 
   const handleRemoveLine = (lineId: string) => {
     setSubmitAttemptError(null);
+    setInferredByLineId((prev) => {
+      if (!prev[lineId]) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[lineId];
+      return next;
+    });
     setFormState((prev) => {
       if (prev.lines.length <= MIN_WORKLOAD_LINES) {
         return prev;
@@ -133,12 +158,28 @@ export default function App() {
 
   const handleLoadSample = () => {
     setSubmitAttemptError(null);
+    setInferredByLineId({});
     setFormState(createSampleWorkloadFormState());
   };
 
   const handleReset = () => {
     setSubmitAttemptError(null);
+    setInferredByLineId({});
     setFormState(createDefaultWorkloadFormState());
+    setSavingsReport(null);
+  };
+
+  const handleApplyExtractedLines = (
+    drafts: WorkloadLineDraft[],
+    nextInferredByLineId: Record<string, InferredFieldFlags>,
+  ) => {
+    setSubmitAttemptError(null);
+    setFormState({
+      version: 1,
+      lines: drafts,
+    });
+    setInferredByLineId(nextInferredByLineId);
+    // Do not calculate anything until the user clicks Calculate savings.
     setSavingsReport(null);
   };
 
@@ -217,9 +258,12 @@ export default function App() {
             </p>
           </div>
 
+          <WorkloadIntake onApplyExtractedLines={handleApplyExtractedLines} />
+
           <WorkloadForm
             lines={formState.lines}
             errorsByLineId={validation.errorsByLineId}
+            inferredByLineId={inferredByLineId}
             formError={submitAttemptError ?? validation.formError}
             onUpdateLine={handleUpdateLine}
             onAddLine={handleAddLine}

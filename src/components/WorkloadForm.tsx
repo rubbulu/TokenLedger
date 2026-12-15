@@ -5,6 +5,7 @@ import { formatPer1MRate } from '../lib/format';
 import type { LeverTaskType, QualityRequirement } from '../lib/levers/types';
 import { getModelById } from '../lib/pricing';
 import {
+  type InferredFieldFlags,
   LEVER_TASK_TYPE_OPTIONS,
   MAX_WORKLOAD_LINES,
   MIN_WORKLOAD_LINES,
@@ -17,6 +18,7 @@ import {
 interface WorkloadFormProps {
   lines: readonly WorkloadLineDraft[];
   errorsByLineId: Record<string, WorkloadLineFieldErrors>;
+  inferredByLineId?: Record<string, InferredFieldFlags>;
   formError: string | null;
   onUpdateLine: <K extends WorkloadLineField>(
     lineId: string,
@@ -43,6 +45,7 @@ const PROVIDER_ORDER: readonly PricingProvider[] = [
 export const WorkloadForm: React.FC<WorkloadFormProps> = ({
   lines,
   errorsByLineId,
+  inferredByLineId = {},
   formError,
   onUpdateLine,
   onAddLine,
@@ -52,6 +55,16 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
   onReset,
   onCalculate,
 }) => {
+  const renderInferredBadge = (isInferred?: boolean) => {
+    if (!isInferred) {
+      return null;
+    }
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+        Inferred
+      </span>
+    );
+  };
   const modelsByProvider = useMemo(() => {
     return PROVIDER_ORDER.map((provider) => ({
       provider,
@@ -120,6 +133,8 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
       <div className="space-y-4">
         {lines.map((line, index) => {
           const lineErrors = errorsByLineId[line.id] ?? {};
+          const lineInferred = inferredByLineId[line.id] ?? {};
+          const inferredFieldCount = Object.values(lineInferred).filter(Boolean).length;
           const selectedModel = getModelById(line.currentModelId);
           const lineNumber = index + 1;
           const accessibleLabel = line.name.trim() || `Line ${lineNumber}`;
@@ -164,6 +179,9 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
                     {selectedModel
                       ? `${selectedModel.provider} · ${selectedModel.name} · ${formatPer1MRate(selectedModel.input)} in / ${formatPer1MRate(selectedModel.output)} out per 1M`
                       : 'Select a provider and model from PRICING_CATALOG'}
+                    {inferredFieldCount > 0
+                      ? ` · ${inferredFieldCount} inferred ${inferredFieldCount === 1 ? 'field' : 'fields'} to review`
+                      : ''}
                   </p>
                 </div>
 
@@ -194,12 +212,15 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
 
               <div className="mt-5 grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div className="md:col-span-4">
-                  <label
-                    htmlFor={nameId}
-                    className="block text-sm font-medium text-slate-800 mb-1.5"
-                  >
-                    Line Name
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor={nameId}
+                      className="text-sm font-medium text-slate-800"
+                    >
+                      Line Name
+                    </label>
+                    {renderInferredBadge(lineInferred.name)}
+                  </div>
                   <input
                     id={nameId}
                     type="text"
@@ -224,12 +245,15 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
                 </div>
 
                 <div className="md:col-span-5">
-                  <label
-                    htmlFor={modelId}
-                    className="block text-sm font-medium text-slate-800 mb-1.5"
-                  >
-                    Current Provider &amp; Model
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor={modelId}
+                      className="text-sm font-medium text-slate-800"
+                    >
+                      Current Provider &amp; Model
+                    </label>
+                    {renderInferredBadge(lineInferred.currentModelId)}
+                  </div>
                   <select
                     id={modelId}
                     value={line.currentModelId}
@@ -274,12 +298,15 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
                 </div>
 
                 <div className="md:col-span-3">
-                  <label
-                    htmlFor={taskId}
-                    className="block text-sm font-medium text-slate-800 mb-1.5"
-                  >
-                    Task Type
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor={taskId}
+                      className="text-sm font-medium text-slate-800"
+                    >
+                      Task Type
+                    </label>
+                    {renderInferredBadge(lineInferred.taskType)}
+                  </div>
                   <select
                     id={taskId}
                     value={line.taskType}
@@ -316,12 +343,15 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
 
               <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
-                  <label
-                    htmlFor={requestsId}
-                    className="block text-sm font-medium text-slate-800 mb-1.5"
-                  >
-                    Requests / Month
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor={requestsId}
+                      className="text-sm font-medium text-slate-800"
+                    >
+                      Requests / Month
+                    </label>
+                    {renderInferredBadge(lineInferred.requestsPerMonth)}
+                  </div>
                   <input
                     id={requestsId}
                     type="number"
@@ -354,12 +384,15 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor={inputTokensId}
-                    className="block text-sm font-medium text-slate-800 mb-1.5"
-                  >
-                    Avg Input Tokens
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor={inputTokensId}
+                      className="text-sm font-medium text-slate-800"
+                    >
+                      Avg Input Tokens
+                    </label>
+                    {renderInferredBadge(lineInferred.avgInputTokens)}
+                  </div>
                   <input
                     id={inputTokensId}
                     type="number"
@@ -390,12 +423,15 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor={outputTokensId}
-                    className="block text-sm font-medium text-slate-800 mb-1.5"
-                  >
-                    Avg Output Tokens
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor={outputTokensId}
+                      className="text-sm font-medium text-slate-800"
+                    >
+                      Avg Output Tokens
+                    </label>
+                    {renderInferredBadge(lineInferred.avgOutputTokens)}
+                  </div>
                   <input
                     id={outputTokensId}
                     type="number"
@@ -428,12 +464,15 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor={qualityId}
-                    className="block text-sm font-medium text-slate-800 mb-1.5"
-                  >
-                    Quality Requirement
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor={qualityId}
+                      className="text-sm font-medium text-slate-800"
+                    >
+                      Quality Requirement
+                    </label>
+                    {renderInferredBadge(lineInferred.qualityRequirement)}
+                  </div>
                   <select
                     id={qualityId}
                     value={line.qualityRequirement}
@@ -474,13 +513,16 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
 
               <div className="mt-5 pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <div className="flex items-center justify-between gap-3">
-                    <label
-                      htmlFor={prefixSliderId}
-                      className="text-sm font-medium text-slate-800"
-                    >
-                      Repeated-Prefix Share
-                    </label>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label
+                        htmlFor={prefixSliderId}
+                        className="text-sm font-medium text-slate-800"
+                      >
+                        Repeated-Prefix Share
+                      </label>
+                      {renderInferredBadge(lineInferred.repeatedPrefixPct)}
+                    </div>
                     <span className="text-sm font-semibold text-slate-900 font-mono-tabular">
                       {line.repeatedPrefixPct}%
                     </span>
@@ -524,13 +566,16 @@ export const WorkloadForm: React.FC<WorkloadFormProps> = ({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between gap-3">
-                    <label
-                      htmlFor={batchSliderId}
-                      className="text-sm font-medium text-slate-800"
-                    >
-                      Requests That Can Wait Up to 24 Hours
-                    </label>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label
+                        htmlFor={batchSliderId}
+                        className="text-sm font-medium text-slate-800"
+                      >
+                        Requests That Can Wait Up to 24 Hours
+                      </label>
+                      {renderInferredBadge(lineInferred.batchablePct)}
+                    </div>
                     <span className="text-sm font-semibold text-slate-900 font-mono-tabular">
                       {line.batchablePct}%
                     </span>
