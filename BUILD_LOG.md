@@ -87,3 +87,16 @@
 **Tomorrow:**
 - Fix the 500 error, then build the shareable report page and preview image.
 - Write the remaining docs and submit.
+
+## Day 6 — 2026-12-16
+**Hours worked:** 5-6
+**Shipped today:**
+- Got the deployed app working end to end: report saving, share link and email all work on the live site.
+- Wrote the README with screenshots, ARCHITECTURE, TESTS, PROMPTS, GTM, UNIT_ECONOMICS, METRICS, LANDING_COPY and CUSTOMER_CONVERSATIONS, then fact-checked the business docs against the code and corrected what did not match.
+**Learned:**
+- Build logs and runtime logs are different things; only the runtime log showed the real error.
+- Testing a key with curl outside the platform separates "wrong key" from "wrong environment".
+**Stuck on:**
+- No social preview image yet, and /r/<id> opens the full app rather than a read-only page.
+- Only 1 real customer conversation; I could not get the other two in time.
+**Tomorrow:** Submit.

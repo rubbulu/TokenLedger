@@ -1,12 +1,24 @@
-# Retrospective
+# Retro
 
-## Pricing Catalog & Engine Alignment
+## 1. The hardest bug
+Saving a report worked locally but failed on the live site with "Could not save report right now". I first suspected my Supabase key. Then I found there was no api/ folder: AI Studio had built an Express server, which Vercel does not run, so every /api route returned 404. I added Vercel functions, and the next error was ERR_UNSUPPORTED_DIR_IMPORT: Node would not import the levers folder. Adding explicit .ts paths did not fix it, so I bundled each route with esbuild. That produced a duplicate-file conflict between .js and .ts files, which I fixed by removing the old sources. Then Supabase returned 403 (I ran the grants) and 401 Invalid API key. A curl test from my machine returned 200 with the same key, which proved the key was fine and the copy stored in Vercel was wrong. Replacing it fixed saving. Resend then returned 401 too; its dashboard showed "No activity" for my key, so I created a new one and the email arrived. What worked: reading Vercel's runtime logs instead of the build log, and testing the same call outside Vercel so I knew which side was broken.
 
-### What Went Well
-- Moving all verified pricing data into `src/data/pricing.ts` and wiring `src/lib/pricing.ts` directly to it prevents documentation-to-code drift.
-- Modeling `null` for unlisted or unverified rates (such as Mistral batch pricing and DeepSeek batch pricing) prevents silent assumptions like assuming a 50% batch discount everywhere.
-- Adding a Vitest assertion that checks `sourceUrl` and `checkedOn` on every catalog row turns pricing provenance into a CI-enforced invariant.
+## 2. A decision I reversed
+I first grouped models into tiers by provider naming: flagship, mid and smallest. When I looked at benchmark scores, that fell apart. A provider's "mid" model outscored another provider's flagship, and one provider's flagship scored low. So I switched to tiers based on the Artificial Analysis Intelligence Index. I also reversed my first band design: three bands would have let a model scoring about 4 serve a "good enough" chat workload, so I changed it to four bands and documented a classification exception. The first MODEL_TIERS.md drafted by AI still used provider names and no longer matched the code, so I rewrote it. A conversation with a founder's-office contact changed a smaller decision: she said cheaper does not matter if the work is less accurate, so "Must stay frontier" became an equal option and "keep current model" is a valid result with no invented savings.
 
-### Trade-offs & Decisions
-- Represented `Claude Haiku 5.5` as a single catalog entry with a `longContext` threshold (`>100,000` input tokens) rather than two duplicate model IDs, keeping dropdown selection simple while still applying exact tiered rates.
-- Excluded Llama 3.1 8B / 70B on Groq and Together AI Llama pricing because public list prices were not verified.
+## 3. How my intake prompt evolved
+I have to be honest: I did not keep a log of early prompt versions, and AI Studio wrote the first draft of the prompt in one step. What I did own was the safety around it, and that is where most of my iteration went. The prompt gives the model the allowed model IDs from the catalog and a fixed JSON schema, and the server validates every reply with zod before the form is filled. Values the model guessed are flagged as inferred, so the user sees which numbers to check.
+
+The input that best shows why this matters is the sentence from the brief: "a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets." Almost nothing in it is a real field. "GPT-4-class" is not a model ID in my catalog, "long system prompt" has no token count, and "tags tickets" has to be mapped to a task type. A model that invents exact values would look confident and be wrong. So the design is: map to a real catalog ID or fail validation, mark guessed numbers as inferred, and never calculate until the user reviews the form.
+
+I tested the failure paths in unit tests: malformed JSON, an unknown model ID, a negative number, a timeout, a missing API key, and a description over the length limit. Each one returns a clear message and leaves the manual form working. The limits are a 1,000-character input, 800 output tokens, a 10-second timeout, 5 requests per IP per hour and 150 calls a day in total. What I did not do is measure how often the live model returns invalid JSON, because I added no analytics. That is the first thing I would instrument next.
+
+## 4. How I used AI coding tools
+I used Google AI Studio to build the code in small steps, one commit per step, with standing rules not to touch prices, benchmark data or the lever engine. I used Claude in chat for planning, debugging deploy errors and drafting docs. I did not trust either with prices, benchmark scores or the cost maths; I sourced those myself and checked tests by breaking the code on purpose to see them fail. AI was wrong several times. AI Studio built an Express server that Vercel cannot run, and it added recharts without updating the lockfile, which broke CI. The business docs written before the code changed described features that did not exist, such as CSV export and preset buttons. I caught it by asking AI Studio to audit those docs against the code and by hand-checking the live app.
+
+## 5. Self-rating (1-10)
+- **Discipline: 6.** I did nothing on Day 1 and wrote that honestly in the log, then worked every day and committed on at least five days.
+- **Code quality: 7.** The code is typed, has 56 tests, and keeps AI out of the maths, but AI-generated code left some dead code behind.
+- **Design sense: 6.** The results page is clean and readable, but I skipped the polish pass and did not build a preview image.
+- **Problem-solving: 8.** I traced a chain of five deployment failures to their root causes instead of guessing.
+- **Product thinking: 6.** One real conversation changed my product, but I only managed one, so my user assumptions are mostly untested.
