@@ -3,7 +3,7 @@
 TokenLedger is a free web app that shows engineers and founders how much they could save on LLM API bills. Describe your workload in plain English or in a form, and it calculates current spend, cheaper models that meet your quality needs, caching, batch and routing savings, and a shareable report. It is built for teams that use one frontier model for everything and have never revisited it.
 
 **Live app:** https://token-ledger-delta.vercel.app
-**Demo video:** [paste your video link here]
+**Demo video:** https://drive.google.com/file/d/19D8pmlTxoAc95mTEcjw1YjNdkhqEgBk6/view?usp=sharing
 
 ## Screenshots
 ![Results and lever chart](docs/screenshots/results.png)
